@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// LINE uploads carry the whole file before answering. Scale the deadline with
 /// the file size (a slow 64 KiB/s link plus setup overhead) instead of failing
@@ -245,18 +246,34 @@ impl Sidecar {
         }
     }
 
+    pub fn shutdown(&self) {
+        self.stop_process();
+    }
+
     fn stop_process(&self) {
         // Invalidate the reader before closing stdout so an intentional restart
         // is not reported as an unexpected crash.
         self.generation.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut stdin) = self.stdin.lock() {
+            *stdin = None;
+        }
         if let Ok(mut guard) = self.child.lock()
             && let Some(mut child) = guard.take()
         {
-            let _ = child.kill();
+            let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
+            loop {
+                match child.try_wait() {
+                    Ok(Some(_)) => break,
+                    Ok(None) if Instant::now() < deadline => {
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                    _ => {
+                        let _ = child.kill();
+                        break;
+                    }
+                }
+            }
             let _ = child.wait();
-        }
-        if let Ok(mut stdin) = self.stdin.lock() {
-            *stdin = None;
         }
         if let Ok(mut pending) = self.pending_ids.lock() {
             pending.clear();
@@ -1628,5 +1645,67 @@ mod authentication_tests {
             matches!(rx.try_recv().unwrap(), ProtocolEvent::SenderProfile { mid, name } if mid == "u-member" && name == "グループのメンバー")
         );
         assert!(rx.try_recv().is_err());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::AtomicU64;
+
+    static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new(script: &str) -> (Self, PathBuf) {
+            let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir()
+                .join(format!("line-gtk-sidecar-test-{}-{id}", std::process::id()));
+            let protocol = root.join("protocol");
+            let data = root.join("data");
+            std::fs::create_dir_all(protocol.join("src")).unwrap();
+            std::fs::create_dir_all(&data).unwrap();
+            let executable = protocol.join("line-gtk-protocol");
+            std::fs::write(&executable, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
+            (Self(root), data)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn shutdown_closes_stdin_reaps_child_and_is_idempotent() {
+        let (fixture, data) = Fixture::new("while IFS= read -r line; do :; done");
+        let sidecar = Sidecar::spawn(&fixture.0, &data).unwrap();
+        assert!(sidecar.status().running);
+
+        sidecar.shutdown();
+        sidecar.shutdown();
+
+        let status = sidecar.status();
+        assert!(!status.running);
+        assert!(status.pid.is_none());
+    }
+
+    #[test]
+    fn shutdown_kills_stdin_ignoring_child_within_bound() {
+        let (fixture, data) = Fixture::new("exec sleep 30");
+        let sidecar = Sidecar::spawn(&fixture.0, &data).unwrap();
+        assert!(sidecar.status().running);
+        let started = Instant::now();
+
+        sidecar.shutdown();
+
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let status = sidecar.status();
+        assert!(!status.running);
+        assert!(status.pid.is_none());
     }
 }

@@ -133,6 +133,8 @@ fn build_ui(
     apply_animations(config.borrow().animations);
 
     let sidecar = Rc::new(Sidecar::spawn(&repo_root, &data_dir)?);
+    let shutdown_sidecar = sidecar.clone();
+    app.connect_shutdown(move |_| shutdown_sidecar.shutdown());
     crate::i18n::set_lang(&repo_root, &config.borrow().language);
 
     let window = ApplicationWindow::builder()
