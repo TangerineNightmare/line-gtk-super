@@ -875,5 +875,8 @@
   "schedule_cancelled": "Cancelled",
   "schedule_edit": "Edit",
   "schedule_cancel": "Cancel schedule",
-  "schedule_remove": "Remove from list"
+  "schedule_remove": "Remove from list",
+  "location": "Location",
+  "location_unavailable": "Location coordinates are unavailable",
+  "open_map": "Open in Google Maps"
 }

@@ -875,5 +875,8 @@
   "schedule_cancelled": "Đã hủy",
   "schedule_edit": "Sửa",
   "schedule_cancel": "Hủy hẹn giờ",
-  "schedule_remove": "Xóa khỏi danh sách"
+  "schedule_remove": "Xóa khỏi danh sách",
+  "location": "Vị trí",
+  "location_unavailable": "Không có tọa độ của vị trí này",
+  "open_map": "Mở trong Google Maps"
 }

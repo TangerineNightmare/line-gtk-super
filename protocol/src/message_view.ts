@@ -1,5 +1,6 @@
 import { withReplyPreviews } from "./replies.ts";
 import { isMediaType } from "./messages.ts";
+import { parseLocation } from "./locations.ts";
 import { callHistoryOf, callHistoryPreview } from "./call_history.ts";
 import { chatEventOf, normalizeChatEvent } from "./chat_events.ts";
 import { join } from "@std/path";
@@ -38,6 +39,10 @@ export function createMessageView(runtime: MessageViewRuntime) {
     if (msg.decryptionFailed === true) return L.encrypted;
     const call = callHistoryPreview(msg, L);
     if (call) return call;
+    if (ct === "LOCATION") {
+      const place = parseLocation(msg.location)?.title;
+      return place ? `${L.location}: ${place}` : L.location;
+    }
     if (ct === "IMAGE") return L.photo;
     if (ct === "VIDEO") return L.video;
     if (ct === "STICKER") return L.sticker;
@@ -65,6 +70,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         videoUnanswered: "Cuộc gọi video không được trả lời",
         they: "Đối phương",
         photo: "Ảnh",
+        location: "Vị trí",
         video: "Video",
         sticker: "Nhãn dán",
         voice: "Tin nhắn thoại",
@@ -90,6 +96,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         videoUnanswered: "ビデオ通話の応答なし",
         they: "相手",
         photo: "写真",
+        location: "位置情報",
         video: "動画",
         sticker: "スタンプ",
         voice: "ボイスメッセージ",
@@ -116,6 +123,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         videoUnanswered: "ไม่มีผู้รับสายวิดีโอ",
         they: "เขา",
         photo: "รูปภาพ",
+        location: "ตำแหน่ง",
         video: "วิดีโอ",
         sticker: "สติกเกอร์",
         voice: "ข้อความเสียง",
@@ -139,6 +147,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
         videoUnanswered: "Unanswered video call",
         they: "They",
         photo: "Photo",
+        location: "Location",
         video: "Video",
         sticker: "Sticker",
         voice: "Voice message",

@@ -875,5 +875,8 @@
   "schedule_cancelled": "予約を取り消しました",
   "schedule_edit": "変更",
   "schedule_cancel": "予約を取り消す",
-  "schedule_remove": "一覧から削除"
+  "schedule_remove": "一覧から削除",
+  "location": "位置情報",
+  "location_unavailable": "位置情報の座標がありません",
+  "open_map": "Google マップで開く"
 }

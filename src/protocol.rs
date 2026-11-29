@@ -263,6 +263,8 @@ pub struct Mention {
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct MessageInfo {
     #[serde(default)]
+    pub location: Option<Box<LocationInfo>>,
+    #[serde(default)]
     pub mentions: Vec<Mention>,
     #[serde(rename = "chatEvent", default)]
     pub chat_event: Option<ChatEventInfo>,
@@ -557,8 +559,61 @@ pub enum ProtocolEvent {
     Exited(i32),
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct LocationInfo {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub address: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+impl LocationInfo {
+    pub fn is_valid(&self) -> bool {
+        self.latitude.is_finite()
+            && self.longitude.is_finite()
+            && (-90.0..=90.0).contains(&self.latitude)
+            && (-180.0..=180.0).contains(&self.longitude)
+    }
+
+    /// A link the user can click; nothing is fetched in the app itself.
+    pub fn maps_url(&self) -> Option<String> {
+        self.is_valid().then(|| {
+            format!(
+                "https://www.google.com/maps/search/?api=1&query={}%2C{}",
+                self.latitude, self.longitude
+            )
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn location_links_only_for_valid_points() {
+        use super::LocationInfo;
+        let point = |latitude, longitude| LocationInfo {
+            title: String::new(),
+            address: String::new(),
+            latitude,
+            longitude,
+        };
+        assert_eq!(
+            point(0.0, -120.123456789).maps_url().as_deref(),
+            Some("https://www.google.com/maps/search/?api=1&query=0%2C-120.123456789")
+        );
+        assert!(point(91.0, 0.0).maps_url().is_none());
+        assert!(point(f64::NAN, 0.0).maps_url().is_none());
+        let message: super::MessageInfo = serde_json::from_value(serde_json::json!({
+            "id": "1",
+            "contentType": "LOCATION",
+            "location": {"title": "Station", "latitude": 35.0, "longitude": 139.0}
+        }))
+        .unwrap();
+        assert_eq!(message.location.unwrap().title, "Station");
+    }
+
     #[test]
     fn chat_and_message_lists_reject_malformed_payloads_and_accept_lists() {
         use super::{parse_chats, parse_messages};

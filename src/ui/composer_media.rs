@@ -26,6 +26,7 @@ pub(super) fn send_sticker_now(
                 &chat_mid,
                 MessageInfo {
                     chat_event: None,
+                    location: None,
                     emojis: Vec::new(),
                     mentions: Vec::new(),
                     reactions: Vec::new(),
@@ -382,6 +383,7 @@ pub(super) fn try_send_local_media_path(state: &AppState, path: PathBuf) -> bool
                 &chat_mid,
                 MessageInfo {
                     chat_event: None,
+                    location: None,
                     emojis: Vec::new(),
                     mentions: Vec::new(),
                     reactions: Vec::new(),
@@ -607,6 +609,7 @@ pub(super) fn finish_voice_record(state: &AppState, send: bool) {
                 &chat_mid,
                 MessageInfo {
                     chat_event: None,
+                    location: None,
                     emojis: Vec::new(),
                     mentions: Vec::new(),
                     reactions: Vec::new(),

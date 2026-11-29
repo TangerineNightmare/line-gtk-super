@@ -549,6 +549,8 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
         call_history::append_history_card(&bubble, msg);
     } else if let Some(flex) = msg.flex.as_ref() {
         append_flex_card(state, &bubble, msg, flex);
+    } else if msg.content_type.eq_ignore_ascii_case("LOCATION") {
+        append_location_card(&bubble, msg.location.as_deref());
     } else if is_audio {
         append_voice_card(state, &bubble, msg, has_audio);
     } else if is_file {
@@ -1426,6 +1428,7 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
     let duration_ms = ffprobe_duration_ms(std::path::Path::new(path)).map(|v| v as i64);
     let msg = MessageInfo {
         chat_event: None,
+        location: None,
         emojis: Vec::new(),
         mentions: Vec::new(),
         reactions: Vec::new(),
@@ -1701,6 +1704,45 @@ pub(super) fn set_msg_state(state: &AppState, name: &str, empty_text: Option<&st
     state.msg_stack.set_visible_child_name(name);
 }
 
+/// Title, address and coordinates, with a map link that opens only on click.
+fn append_location_card(bubble: &gtk::Box, location: Option<&crate::protocol::LocationInfo>) {
+    let heading = gtk::Label::builder()
+        .label(crate::i18n::t("location"))
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    bubble.append(&heading);
+    let Some(location) = location.filter(|location| location.is_valid()) else {
+        let unavailable = gtk::Label::builder()
+            .label(crate::i18n::t("location_unavailable"))
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .build();
+        bubble.append(&unavailable);
+        return;
+    };
+    let coordinates = format!("{}, {}", location.latitude, location.longitude);
+    for text in [&location.title, &location.address, &coordinates] {
+        if text.is_empty() {
+            continue;
+        }
+        let label = gtk::Label::builder()
+            .label(text)
+            .wrap(true)
+            .selectable(true)
+            .xalign(0.0)
+            .max_width_chars(42)
+            .build();
+        bubble.append(&label);
+    }
+    if let Some(url) = location.maps_url() {
+        let link = gtk::LinkButton::with_label(&url, &crate::i18n::t("open_map"));
+        link.set_halign(gtk::Align::Start);
+        bubble.append(&link);
+    }
+}
+
 pub(super) fn preview_body_ui(msg: &MessageInfo) -> String {
     if msg.chat_event.is_some()
         || matches!(
@@ -1721,6 +1763,16 @@ pub(super) fn preview_body_ui(msg: &MessageInfo) -> String {
         "STICKER" => crate::i18n::t("preview_sticker"),
         "AUDIO" => crate::i18n::t("voice_message"),
         "FILE" => crate::i18n::t("preview_file"),
+        "LOCATION" => match msg
+            .location
+            .as_deref()
+            .map(|location| location.title.trim())
+        {
+            Some(title) if !title.is_empty() => {
+                format!("{}: {title}", crate::i18n::t("location"))
+            }
+            _ => crate::i18n::t("location"),
+        },
         "FLEX" => {
             let t = msg.text.trim();
             if t.is_empty() {

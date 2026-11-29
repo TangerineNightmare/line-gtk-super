@@ -1179,6 +1179,7 @@ fn send_current(state: &AppState) {
                 &chat_mid,
                 MessageInfo {
                     chat_event: None,
+                    location: None,
                     emojis: Vec::new(),
                     mentions,
                     reactions: Vec::new(),

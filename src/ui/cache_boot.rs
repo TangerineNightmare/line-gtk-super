@@ -303,6 +303,7 @@ fn flush(state: &AppState) {
 fn placeholder(item: &Queued) -> MessageInfo {
     MessageInfo {
         chat_event: None,
+        location: None,
         emojis: Vec::new(),
         mentions: item.mentions.clone(),
         reactions: Vec::new(),

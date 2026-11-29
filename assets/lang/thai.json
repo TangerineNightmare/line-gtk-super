@@ -802,5 +802,8 @@
   "schedule_cancelled": "ยกเลิกแล้ว",
   "schedule_edit": "แก้ไข",
   "schedule_cancel": "ยกเลิกการตั้งเวลา",
-  "schedule_remove": "ลบออกจากรายการ"
+  "schedule_remove": "ลบออกจากรายการ",
+  "location": "ตำแหน่ง",
+  "location_unavailable": "ไม่มีพิกัดของตำแหน่งนี้",
+  "open_map": "เปิดใน Google Maps"
 }

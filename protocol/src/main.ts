@@ -18,6 +18,7 @@ import { AuthStore, LineDevice, restoreSessionWithFallback } from "./auth.ts";
 import { emailLoginError } from "./email_login.ts";
 import { CachePolicy, policyFor } from "./cache_policy.ts";
 import { contactKind, picturePathOf, profileUrl } from "./contacts.ts";
+import { locationPayload } from "./locations.ts";
 import { coerceI64, conversationMid, normalizeRaw } from "./messages.ts";
 import {
   cacheFill,
@@ -1441,6 +1442,7 @@ async function summarizeTalkMessage(
     messageRelationType?: unknown;
     relatedMessageServiceCode?: unknown;
     reactions?: unknown;
+    location?: unknown;
   };
   const replyTo = replyToOf(raw);
   // 操作で届いた後のリアクションと比べるため、取得した時刻を残す。
@@ -1673,6 +1675,7 @@ async function summarizeTalkMessage(
     mine: isMineFrom(raw.from),
     createdTime: Number(raw.createdTime ?? 0),
     contentType,
+    ...locationPayload(raw, contentType),
     imagePath,
     imageUrl,
     audioPath: null,
@@ -1727,6 +1730,7 @@ async function summarizeRawMessage(
       mentions: !callHistory && contentType === "NONE"
         ? lineMentions(text, meta)
         : [],
+      ...locationPayload(r, contentType),
       id: String(r.id ?? ""),
       text: callHistory ? "" : text,
       emojis: !callHistory && contentType === "NONE"
