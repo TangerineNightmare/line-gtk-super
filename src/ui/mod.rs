@@ -1134,11 +1134,43 @@ fn wire_scroll_pin(state: &AppState) {
                 *s.pending_new_below.borrow_mut() = 0;
                 update_jump_banner(&s);
             }
-        } else if *s.stick_bottom.borrow() {
-            // Scrollbar drag / key scroll away from bottom.
-            *s.stick_bottom.borrow_mut() = false;
+        } else {
+            if *s.stick_bottom.borrow() {
+                // Scrollbar drag / key scroll away from bottom.
+                *s.stick_bottom.borrow_mut() = false;
+            }
+            // Shows the jump button once the view is a screen above the end.
+            update_jump_banner(&s);
         }
     });
+
+    // Page Up / Page Down move through the history and End jumps to the
+    // newest message. Captured at the window so the sidebar divider does not
+    // take them. End is left to the composer while it has focus.
+    let navigation = gtk::EventControllerKey::new();
+    navigation.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let s = state.clone();
+    navigation.connect_key_pressed(move |_, key, _, modifiers| {
+        if s.stack.visible_child_name().as_deref() != Some("shell")
+            || !state_chat_open(&s)
+            || modifiers.intersects(
+                gdk::ModifierType::SHIFT_MASK
+                    | gdk::ModifierType::CONTROL_MASK
+                    | gdk::ModifierType::ALT_MASK
+                    | gdk::ModifierType::SUPER_MASK,
+            )
+        {
+            return glib::Propagation::Proceed;
+        }
+        match key {
+            gdk::Key::Page_Up | gdk::Key::KP_Page_Up => scroll_message_page(&s, false),
+            gdk::Key::Page_Down | gdk::Key::KP_Page_Down => scroll_message_page(&s, true),
+            gdk::Key::End | gdk::Key::KP_End if !s.composer.has_focus() => jump_to_latest(&s),
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    state.window.add_controller(navigation);
 }
 
 fn send_current(state: &AppState) {

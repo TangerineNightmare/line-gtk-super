@@ -1995,12 +1995,20 @@ pub(super) fn dismiss_new_marker(state: &AppState) {
     update_jump_banner(state);
 }
 
+/// True once the view is more than a screen above the newest message.
+fn scrolled_away(state: &AppState) -> bool {
+    let adj = state.message_scroll.vadjustment();
+    let bottom = (adj.upper() - adj.page_size()).max(adj.lower());
+    !*state.stick_bottom.borrow() && bottom - adj.value() > adj.page_size()
+}
+
 pub(super) fn update_jump_banner(state: &AppState) {
     let n = *state.pending_new_below.borrow();
     let detached = history::is_detached(state);
-    let show = detached || (n > 0 && !*state.stick_bottom.borrow());
+    let away = state_chat_open(state) && scrolled_away(state);
+    let show = detached || (n > 0 && !*state.stick_bottom.borrow()) || away;
     if show {
-        let label = if detached && n == 0 {
+        let label = if n == 0 {
             crate::i18n::t("shared_media_back_to_latest")
         } else if n == 1 {
             crate::i18n::t("jump_new_one")
@@ -2010,6 +2018,24 @@ pub(super) fn update_jump_banner(state: &AppState) {
         state.jump_banner_label.set_text(&label);
     }
     state.jump_banner.set_reveal_child(show);
+}
+
+/// Page Up / Page Down through the history; paging past the end jumps to
+/// the newest message. Older pages load through the normal scroll edge.
+pub(super) fn scroll_message_page(state: &AppState, down: bool) {
+    *state.scroll_pin_gen.borrow_mut() += 1;
+    *state.scroll_pinning.borrow_mut() = false;
+    let adj = state.message_scroll.vadjustment();
+    let end = (adj.upper() - adj.page_size()).max(adj.lower());
+    let step = adj.page_size() * 0.9;
+    let value = (adj.value() + if down { step } else { -step }).clamp(adj.lower(), end);
+    if down && value >= end {
+        jump_to_latest(state);
+        return;
+    }
+    *state.stick_bottom.borrow_mut() = false;
+    adj.set_value(value);
+    update_jump_banner(state);
 }
 
 pub(super) fn jump_to_latest(state: &AppState) {
