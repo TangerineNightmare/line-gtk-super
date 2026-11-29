@@ -5,6 +5,7 @@ import vectors from "./fixtures/video-integrity.json" with { type: "json" };
 import {
   decryptChunkedVideo,
   patchMediaDecryption,
+  retagChunkedVideo,
 } from "../src/media_crypto.ts";
 
 type MediaCrypto = Parameters<typeof patchMediaDecryption>[0];
@@ -113,5 +114,23 @@ Deno.test("破損・誤鍵・通信エラーでは元のエラーを保持し平
   assertEquals(
     await assertRejects(() => network.decryptByKeyMaterial(data, key)),
     networkError,
+  );
+});
+
+Deno.test("outgoing videos get the same chunked tag as the independent vectors", () => {
+  for (const vector of vectors) {
+    const { data } = encrypted(vector);
+    // linejs appends a whole-ciphertext tag; the retag must replace it exactly.
+    const wrongTag = Buffer.concat([
+      data.subarray(0, -32),
+      Buffer.alloc(32, 9),
+    ]);
+    assertEquals(retagChunkedVideo(wrongTag, key), data);
+    assertEquals(retagChunkedVideo(wrongTag, key.toString("base64")), data);
+  }
+  assertThrows(
+    () => retagChunkedVideo(Buffer.alloc(32), key),
+    Error,
+    "video_too_small",
   );
 });

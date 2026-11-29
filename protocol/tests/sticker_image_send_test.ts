@@ -5,6 +5,7 @@ import { MemoryStorage } from "@evex/linejs/storage";
 import { Buffer } from "node:buffer";
 import nacl from "npm:tweetnacl@1.0.3";
 import { createOutgoingMedia } from "../src/outgoing_media.ts";
+import { decryptChunkedVideo } from "../src/media_crypto.ts";
 
 Deno.test("sending a local transparent PNG uploads its original bytes as IMAGE", async () => {
   const directory = await Deno.makeTempDir();
@@ -92,17 +93,24 @@ function outgoingFixture(
 }
 
 type SendOptions = Parameters<BaseClient["talk"]["sendMessage"]>[0];
+type Upload = {
+  data: Blob;
+  obsPath: string;
+  filename?: string;
+  addHeaders?: Record<string, string>;
+};
 
 async function encryptedFixture(
   options: {
     gif?: boolean;
+    video?: boolean;
     sendError?: Error;
     rejectEverySend?: boolean;
     uploadErrorAt?: number;
   },
   check: (f: {
     sends: SendOptions[];
-    uploads: { data: Blob; obsPath: string }[];
+    uploads: Upload[];
     results: Record<string, unknown>[];
     errors: string[];
     events: Record<string, unknown>[];
@@ -154,13 +162,15 @@ async function encryptedFixture(
       });
     };
     const sends: SendOptions[] = [];
-    const uploads: { data: Blob; obsPath: string }[] = [];
+    const uploads: Upload[] = [];
     const results: Record<string, unknown>[] = [];
     const errors: string[] = [];
     const events: Record<string, unknown>[] = [];
     let fallbackUploads = 0;
-    base.obs.uploadObjectForService = ({ data, obsPath }) => {
-      uploads.push({ data, obsPath: obsPath ?? "" });
+    base.obs.uploadObjectForService = (
+      { data, obsPath, filename, addHeaders },
+    ) => {
+      uploads.push({ data, obsPath: obsPath ?? "", filename, addHeaders });
       if (options.uploadErrorAt === uploads.length) {
         return Promise.reject(new Error("upload_timeout"));
       }
@@ -188,13 +198,18 @@ async function encryptedFixture(
       }
       return Promise.resolve({ id: "sent-image", contentType: "IMAGE" });
     }) as typeof base.request.request;
-    const png = Buffer.from(
+    // A fake mp4 spanning three 128 KiB tag chunks; ffmpeg can't thumbnail it.
+    const clip = Buffer.alloc(300_000, 7);
+    clip.write("ftypisom", 4);
+    const png = options.video ? clip : Buffer.from(
       options.gif
         ? "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
         : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAarVyFEAAAAASUVORK5CYII=",
       "base64",
     );
-    const source = `${directory}/sticker.${options.gif ? "gif" : "png"}`;
+    const source = options.video
+      ? `${directory}/clip.mp4`
+      : `${directory}/sticker.${options.gif ? "gif" : "png"}`;
     await Deno.writeFile(source, png);
     const outgoing = outgoingFixture(
       directory,
@@ -207,7 +222,7 @@ async function encryptedFixture(
       1,
       "c-group",
       source,
-      options.gif ? "gif" : "image",
+      options.video ? "video" : options.gif ? "gif" : "image",
     );
     await check({
       sends,
@@ -229,7 +244,7 @@ async function encryptedFixture(
           groupKeys[generation],
           publicKey,
           2,
-          1,
+          Number(message.contentType ?? 1),
         );
       },
       decrypt: async (blob, key) =>
@@ -382,4 +397,31 @@ Deno.test("custom GIF sends its original animation bytes with IMAGE animation me
     assertEquals(decoded.success, true);
     assertEquals(decoded.stdout.length, 4);
     assertEquals(decoded.stdout[3], 0);
+  }));
+
+Deno.test("group video uploads like the LINE app: chunked tag, video/mp4, __ud-hash", () =>
+  encryptedFixture({ video: true }, async (f) => {
+    assertEquals(f.errors, []);
+    assertEquals(f.sends.length, 1);
+    // Main object and hash sidecar; no __ud-preview without a thumbnail.
+    assertEquals(f.uploads.map((u) => u.obsPath.replace(/reqid-.*/, "reqid")), [
+      "talk/emv/reqid",
+      "talk/emv/uploaded__ud-hash",
+    ]);
+    assertEquals(f.uploads[0].filename, "clip.mp4");
+    assertEquals(f.uploads[0].addHeaders, { "content-type": "video/mp4" });
+    assertEquals(f.uploads[1].filename, "hash");
+    const meta = f.sends[0].contentMetadata!;
+    assertEquals(f.sends[0].contentType, 2);
+    assertEquals(meta.SID, "emv");
+    assertEquals(meta.e2eeMark, "2");
+    assertEquals(meta.contentType, "2");
+    assertEquals(meta.MEDIA_CONTENT_INFO, undefined);
+    const main = Buffer.from(await f.uploads[0].data.arrayBuffer());
+    assertEquals(meta.FILE_SIZE, String(main.length - 32));
+    // Three 128 KiB chunks -> three SHA-256 digests.
+    assertEquals(f.uploads[1].data.size, 3 * 32);
+    const payload = f.payload(f.sends[0]);
+    assertEquals(payload.fileName, "clip.mp4");
+    assertEquals(decryptChunkedVideo(main, payload.keyMaterial), f.png);
   }));

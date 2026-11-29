@@ -52,6 +52,42 @@ export function decryptChunkedVideo(
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
+/** SHA-256 of each 128 KiB chunk of `ciphertext`, concatenated (the `__ud-hash` body). */
+export function videoChunkDigests(ciphertext: Buffer): Buffer {
+  const digests: Buffer[] = [];
+  for (let offset = 0; offset < ciphertext.length; offset += 131072) {
+    digests.push(
+      createHash("sha256")
+        .update(ciphertext.subarray(offset, offset + 131072)).digest(),
+    );
+  }
+  return Buffer.concat(digests);
+}
+
+/**
+ * Replace the whole-ciphertext HMAC that linejs `encryptByKeyMaterial` appends
+ * with the chunked tag LINE uses for videos (LINE Encryption Overview v2.2,
+ * "Video Encryption"). Official clients verify videos chunk by chunk while
+ * streaming and refuse to play one tagged like an image (linejs #291).
+ */
+export function retagChunkedVideo(
+  encrypted: Buffer,
+  keyMaterial: Buffer | string,
+): Buffer {
+  if (encrypted.length <= 32) throw new Error("video_too_small");
+  const key = typeof keyMaterial === "string"
+    ? Buffer.from(keyMaterial, "base64")
+    : keyMaterial;
+  if (key.length !== 32) throw new Error("video_key_invalid");
+  const keys = Buffer.from(
+    hkdfSync("sha256", key, Buffer.alloc(0), "FileEncryption", 76),
+  );
+  const ciphertext = encrypted.subarray(0, -32);
+  const tag = createHmac("sha256", keys.subarray(32, 64))
+    .update(videoChunkDigests(ciphertext)).digest();
+  return Buffer.concat([ciphertext, tag]);
+}
+
 export function patchMediaDecryption(crypto: MediaCrypto): void {
   if (patched.has(crypto)) return;
   const original = crypto.decryptByKeyMaterial.bind(crypto);

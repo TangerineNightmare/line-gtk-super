@@ -5,6 +5,7 @@ import {
   needsGroupKeyRecreation,
   recreateGroupKey,
 } from "./group_key_recovery.ts";
+import { retagChunkedVideo, videoChunkDigests } from "./media_crypto.ts";
 
 type Json = Record<string, unknown>;
 
@@ -315,6 +316,12 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
   /**
    * E2EE OBS media send aligned with linejs `obs.uploadMediaByE2EE`, plus DURATION
    * for audio/video so official LINE clients render the bubble correctly.
+   *
+   * Videos follow linejs 3.6.12 (#291, PRs #292/#294/#300): chunked HMAC tag,
+   * stored as video/mp4 under the file name, a `__ud-hash` object with the chunk
+   * digests, and e2eeMark/contentType metadata instead of MEDIA_CONTENT_INFO.
+   * Without these the LINE app shows the thumbnail but says the video is no
+   * longer available.
    */
   async function sendE2EEMedia(opts: {
     to: string;
@@ -366,21 +373,35 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
 
     report(0.12, "Encrypting…");
     const plain = Buffer.from(await opts.data.arrayBuffer());
-    const { keyMaterial, encryptedData } = await e2ee.encryptByKeyMaterial(
-      plain,
-    );
+    const isVideo = oType === "video";
+    const encrypted = await e2ee.encryptByKeyMaterial(plain);
+    const keyMaterial = encrypted.keyMaterial;
+    const encryptedData = isVideo
+      ? retagChunkedVideo(encrypted.encryptedData, keyMaterial)
+      : encrypted.encryptedData;
     // deno-lint-ignore no-explicit-any
     const edata = new Blob([encryptedData as any]);
     const tempId = "reqid-" + crypto.randomUUID();
+    const mediaName = opts.filename || `line.${ext}`;
     report(0.35, "Uploading…");
     const { objId } = await obs.uploadObjectForService({
       data: edata,
       oType: "file",
       obsPath: `talk/${obsNamespace}/${tempId}`,
       params,
+      // The LINE app streams videos straight from OBS and gives up on an
+      // anonymous application/octet-stream object.
+      ...(isVideo
+        ? {
+          filename: mediaName,
+          addHeaders: { "content-type": opts.data.type || "video/mp4" },
+        }
+        : {}),
     });
 
-    if (oType === "image" || oType === "gif" || oType === "video") {
+    // A video without a thumbnail gets no __ud-preview: its own bytes carry
+    // the chunked tag and would fail as an image preview.
+    if (oType === "image" || oType === "gif" || (isVideo && opts.preview)) {
       report(0.55, "Uploading preview…");
       let previewEdata: Blob;
       if (opts.preview) {
@@ -404,12 +425,30 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       }
     }
 
+    if (isVideo) {
+      report(0.65, "Uploading…");
+      const digests = videoChunkDigests(encryptedData.subarray(0, -32));
+      await obs.uploadObjectForService({
+        // deno-lint-ignore no-explicit-any
+        data: new Blob([digests as any]),
+        oType: "file",
+        filename: "hash",
+        obsPath: `talk/${obsNamespace}/${objId}__ud-hash`,
+        params,
+      });
+    }
+
     const meta: Record<string, string> = {
       SID: obsNamespace,
       OID: objId,
-      FILE_SIZE: String(edata.size),
+      // The LINE app reports a video's size without the 32-byte tag.
+      FILE_SIZE: String(isVideo ? edata.size - 32 : edata.size),
       e2eeVersion: "2",
     };
+    if (isVideo) {
+      meta.e2eeMark = "2";
+      meta.contentType = "2";
+    }
     if (
       (oType === "audio" || oType === "video") &&
       opts.durationMs != null &&
@@ -420,7 +459,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     if (oType === "file") {
       meta.FILE_NAME = opts.filename;
     }
-    if (oType === "image" || oType === "gif" || oType === "video") {
+    if (oType === "image" || oType === "gif") {
       meta.MEDIA_CONTENT_INFO = JSON.stringify({
         category: "original",
         fileSize: edata.size,
@@ -435,7 +474,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       // during the send, recreate the key and rebuild only the envelope.
       const chunks = await e2ee.encryptE2EEMessage(
         opts.to,
-        { keyMaterial, fileName: opts.filename || `line.${ext}` },
+        { keyMaterial, fileName: mediaName },
         contentTypeNum,
       );
       report(0.92, "Finishing…");
