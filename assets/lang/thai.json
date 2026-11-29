@@ -806,5 +806,6 @@
   "location": "ตำแหน่ง",
   "location_unavailable": "ไม่มีพิกัดของตำแหน่งนี้",
   "open_map": "เปิดใน Google Maps",
-  "copy_message_urls": "คัดลอกลิงก์"
+  "copy_message_urls": "คัดลอกลิงก์",
+  "media_save_as_dialog": "บันทึกเป็น…"
 }

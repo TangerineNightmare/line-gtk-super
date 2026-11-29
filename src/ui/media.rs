@@ -166,7 +166,7 @@ pub(super) fn request_media_download(state: &AppState, msg: &MessageInfo, action
         return;
     }
     // Copying must use the full-size image, never the chat thumbnail.
-    let for_viewer = action == "copy_image";
+    let for_viewer = matches!(action, "copy_image" | "save_as_dialog" | "show_folder");
     if let Some(path) = local_media_path(&msg, for_viewer) {
         finish_media_action(
             state,
@@ -200,6 +200,56 @@ pub(super) fn request_media_download(state: &AppState, msg: &MessageInfo, action
     }
 }
 
+fn menu_media_eligible(message: &MessageInfo) -> bool {
+    matches!(
+        message.content_type.to_ascii_uppercase().as_str(),
+        "IMAGE" | "VIDEO"
+    ) && !message.decryption_failed
+        && message.id.parse::<u128>().is_ok_and(|id| id > 0)
+}
+
+/// "Save as…" and "Show in folder" for photos and videos in the message menu.
+pub(super) fn append_menu(menu: &gio::Menu, message: &MessageInfo) {
+    if !menu_media_eligible(message) {
+        return;
+    }
+    let section = gio::Menu::new();
+    for (key, action) in [
+        ("media_save_as_dialog", "win.media-save-as"),
+        ("file_action_show_folder", "win.media-show-folder"),
+    ] {
+        let item = gio::MenuItem::new(Some(&crate::i18n::t(key)), None);
+        item.set_action_and_target_value(Some(action), Some(&message.id.to_variant()));
+        section.append_item(&item);
+    }
+    menu.append_section(None, &section);
+}
+
+pub(super) fn wire_menu_actions(state: &AppState) {
+    for (name, media_action) in [
+        ("media-save-as", "save_as_dialog"),
+        ("media-show-folder", "show_folder"),
+    ] {
+        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let s = state.clone();
+        action.connect_activate(move |_, value| {
+            let Some(id) = value.and_then(|value| value.str()) else {
+                return;
+            };
+            let message = s
+                .media_msgs
+                .borrow()
+                .get(id)
+                .or(s.reply_messages.borrow().get(id))
+                .cloned();
+            if let Some(message) = message.filter(menu_media_eligible) {
+                request_media_download(&s, &message, media_action);
+            }
+        });
+        state.window.add_action(&action);
+    }
+}
+
 pub(super) fn finish_media_action(
     state: &AppState,
     action: &str,
@@ -211,6 +261,15 @@ pub(super) fn finish_media_action(
         "show_folder" => show_in_folder(path),
         "copy_image" => copy_image_to_clipboard(state, path),
         "save_dialog" => save_media_as(state, path, suggest_name, content_type),
+        // Always asks where to save, even when downloads go to a fixed folder.
+        "save_as_dialog" => save_media_as_for(
+            state,
+            state.window.upcast_ref(),
+            path,
+            suggest_name,
+            content_type,
+            true,
+        ),
         "play_audio" => {
             if let Err(e) = play_audio_file(path, &state.config.borrow().audio_output) {
                 toast(
@@ -275,6 +334,7 @@ pub(super) fn save_media_as(state: &AppState, path: &str, suggest_name: &str, co
         path,
         suggest_name,
         content_type,
+        false,
     );
 }
 
@@ -284,6 +344,7 @@ fn save_media_as_for(
     path: &str,
     suggest_name: &str,
     content_type: &str,
+    force_dialog: bool,
 ) {
     let cfg = state.config.borrow().clone();
     let dest_dir = cfg.download_dir_for(content_type);
@@ -295,7 +356,7 @@ fn save_media_as_for(
         return;
     }
 
-    if !cfg.download_ask_every_time {
+    if !force_dialog && !cfg.download_ask_every_time {
         let dest = downloads::unique_download_dest(&dest_dir, suggest_name);
         copy_media_to_dest(state, path, &dest);
         return;
@@ -534,7 +595,7 @@ impl MediaViewer {
                 if let Some(save) = &on_save {
                     save(&parent);
                 } else {
-                    save_media_as_for(&s, &parent, &path, &name, &ct);
+                    save_media_as_for(&s, &parent, &path, &name, &ct, false);
                 }
             }
         });

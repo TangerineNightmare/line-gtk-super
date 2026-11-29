@@ -393,6 +393,7 @@ fn build_ui(
     wire_actions(&state);
     replies::wire(&state);
     message_copy::wire(&state);
+    media::wire_menu_actions(&state);
     translate::wire(&state);
     mentions::wire(&state);
     unsend::wire(&state);

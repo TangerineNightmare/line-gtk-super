@@ -879,5 +879,6 @@
   "location": "Location",
   "location_unavailable": "Location coordinates are unavailable",
   "open_map": "Open in Google Maps",
-  "copy_message_urls": "Copy links"
+  "copy_message_urls": "Copy links",
+  "media_save_as_dialog": "Save as…"
 }

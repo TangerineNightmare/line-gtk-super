@@ -879,5 +879,6 @@
   "location": "Vị trí",
   "location_unavailable": "Không có tọa độ của vị trí này",
   "open_map": "Mở trong Google Maps",
-  "copy_message_urls": "Sao chép liên kết"
+  "copy_message_urls": "Sao chép liên kết",
+  "media_save_as_dialog": "Lưu thành…"
 }
