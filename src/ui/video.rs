@@ -5,8 +5,16 @@ type Refresh = Rc<dyn Fn(&gtk::MediaFile)>;
 
 pub(super) fn append(body: &gtk::Box, path: &str) {
     let stream = gtk::MediaFile::new();
+    // GTK < 4.16 ignores the rotation tag of portrait phone videos.
+    let paintable: gdk::Paintable = match super::video_rotation::needed_rotation(path) {
+        0 => stream.clone().upcast(),
+        degrees => {
+            tracing::debug!(degrees, "rotating video for an older GTK");
+            super::video_rotation::RotatedPaintable::new(&stream, degrees).upcast()
+        }
+    };
     let picture = gtk::Picture::builder()
-        .paintable(&stream)
+        .paintable(&paintable)
         .content_fit(gtk::ContentFit::Contain)
         .can_shrink(true)
         .hexpand(true)

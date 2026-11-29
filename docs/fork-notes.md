@@ -27,6 +27,7 @@ At the time of the fork, upstream had these open pull requests, all based on ups
 | Update tests and formatting for English default and trace module | Tests follow the changes above |
 | Translate messages through a LibreTranslate-compatible server | See [translation.md](translation.md) |
 | Send E2EE videos the way the LINE app does | The LINE app rejected videos sent from Line-GTK (linejs #291); ports linejs 3.6.12's video upload fixes |
+| Rotate portrait phone videos on GTK older than 4.16 | GTK 4.14 (Ubuntu 24.04) ignores the rotation tag, so portrait clips played sideways in the viewer |
 
 ## LINE gateway note
 
@@ -39,7 +40,7 @@ LINE fixes it. Letter Sealing message encryption is independent of this setting.
 ## Verification at fork time
 
 - `cargo clippy --all-targets --all-features -- -D warnings`: clean.
-- Rust tests: 190 passed. Display fixtures and the live translation test are ignored by default.
+- Rust tests: 192 passed. Display fixtures and the live translation test are ignored by default.
 - `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 385 passed.
   #12 reports 390, and the difference is the 5 removed food-poll tests. The video
   fix adds 2 more (387).

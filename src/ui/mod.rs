@@ -56,6 +56,7 @@ mod unread_sync;
 mod unsend;
 mod user_profile;
 mod video;
+mod video_rotation;
 mod virtual_list;
 
 use crate::config::{AppConfig, apply_animations, apply_font, apply_theme};
