@@ -35,6 +35,7 @@ mod message_copy;
 mod message_search;
 mod message_senders;
 mod messages;
+mod mic_test;
 mod notification_reply;
 mod notifications;
 mod pinned_chats;

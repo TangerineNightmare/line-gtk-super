@@ -550,6 +550,7 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         .description(i18n::t("settings_audio_desc"))
         .build();
 
+    let mic_test: Rc<RefCell<Option<super::mic_test::MicTestHandle>>> = Rc::default();
     let inputs = crate::ui::pulse_sources();
     let input_labels: Vec<&str> = inputs.iter().map(|(_, l)| l.as_str()).collect();
     let input_row = libadwaita::ComboRow::builder()
@@ -569,6 +570,7 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         let cfg = deps.config.clone();
         let data_dir = deps.data_dir.clone();
         let inputs = inputs.clone();
+        let mic_test = mic_test.clone();
         input_row.connect_selected_notify(move |row| {
             let i = row.selected() as usize;
             if let Some((name, _)) = inputs.get(i) {
@@ -578,6 +580,9 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
                     name.clone()
                 };
                 cfg.borrow().save(&data_dir);
+                if let Some(mic_test) = mic_test.borrow().as_ref() {
+                    mic_test.on_devices_changed();
+                }
             }
         });
     }
@@ -602,6 +607,7 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         let cfg = deps.config.clone();
         let data_dir = deps.data_dir.clone();
         let outputs = outputs.clone();
+        let mic_test = mic_test.clone();
         output_row.connect_selected_notify(move |row| {
             let i = row.selected() as usize;
             if let Some((name, _)) = outputs.get(i) {
@@ -611,10 +617,19 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
                     name.clone()
                 };
                 cfg.borrow().save(&data_dir);
+                if let Some(mic_test) = mic_test.borrow().as_ref() {
+                    mic_test.on_devices_changed();
+                }
             }
         });
     }
     audio_grp.add(&output_row);
+    // Opt-in: nothing records until the user presses "Test mic".
+    *mic_test.borrow_mut() = Some(super::mic_test::attach_mic_test_ui(
+        &audio_grp,
+        &win,
+        deps.config.clone(),
+    ));
 
     features.add(&chat_grp);
     features.add(&translation_group(&deps));
@@ -648,9 +663,13 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     {
         let cfg = deps.config.clone();
         let data_dir = deps.data_dir.clone();
+        let mic_test = mic_test.clone();
         mic_vol.connect_value_changed(move |scale| {
             cfg.borrow_mut().call_mic_volume = scale.value();
             cfg.borrow().save(&data_dir);
+            if let Some(mic_test) = mic_test.borrow().as_ref() {
+                mic_test.set_gain(scale.value());
+            }
         });
     }
     mic_vol_row.add_suffix(&mic_vol);
@@ -1079,7 +1098,11 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
         let toast = deps.toast.clone();
         let on_logout = deps.on_logout.clone();
         let win2 = win.clone();
+        let mic_test = mic_test.clone();
         logout_btn.connect_clicked(move |_| {
+            if let Some(mic_test) = mic_test.borrow().as_ref() {
+                mic_test.stop();
+            }
             let _ = sidecar.logout();
             toast(&i18n::t("logged_out"));
             on_logout();
