@@ -690,7 +690,9 @@ pub(super) fn append_image_viewer(
         points: Vec<(f64, f64)>,
     }
 
-    let Ok(base_pixbuf) = gdk_pixbuf::Pixbuf::from_file(path) else {
+    let base_pixbuf = crate::sticker_anim::safe_image_info(path)
+        .and_then(|_| gdk_pixbuf::Pixbuf::from_file(path).ok());
+    let Some(base_pixbuf) = base_pixbuf else {
         let label = gtk::Label::builder()
             .label(crate::i18n::t("media_unsupported_preview"))
             .css_classes(["dim-label"])

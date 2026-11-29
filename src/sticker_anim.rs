@@ -10,6 +10,32 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::sync::{Condvar, Mutex, OnceLock};
 
+// Well above real photos: a 200 MP phone shot is about 16320x12240 and long
+// panoramas stay under 65535 px on an edge. Only decompression bombs fail.
+const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_IMAGE_EDGE: i32 = 65_535;
+const MAX_IMAGE_PIXELS: u64 = 16_384 * 16_384;
+
+/// Reads the dimensions from the header only and rejects sources that would
+/// take gigabytes to decode, before any pixel data is allocated.
+pub(crate) fn safe_image_info(path: impl AsRef<std::path::Path>) -> Option<(i32, i32)> {
+    let path = path.as_ref();
+    let len = std::fs::metadata(path).ok()?.len();
+    if len == 0 || len > MAX_IMAGE_BYTES {
+        return None;
+    }
+    let (_, width, height) = Pixbuf::file_info(path)?;
+    valid_image_dimensions(width, height).then_some((width, height))
+}
+
+fn valid_image_dimensions(width: i32, height: i32) -> bool {
+    width > 0
+        && height > 0
+        && width <= MAX_IMAGE_EDGE
+        && height <= MAX_IMAGE_EDGE
+        && (width as u64) * (height as u64) <= MAX_IMAGE_PIXELS
+}
+
 #[derive(Clone)]
 pub struct RawFrame {
     pub rgba: Vec<u8>,
@@ -187,6 +213,7 @@ fn decode_gif(path: &str, max_px: i32, animate: bool) -> Option<AnimFrames> {
 }
 
 fn decode_static(path: &str, max_px: i32) -> Option<AnimFrames> {
+    safe_image_info(path)?;
     let max = if max_px > 0 { max_px } else { 2048 };
     let pb = Pixbuf::from_file_at_scale(path, max, max, true).ok()?;
     let w = pb.width();
@@ -445,6 +472,18 @@ fn expand_to_rgba(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn image_limits_admit_real_photos_and_reject_bombs() {
+        use super::valid_image_dimensions;
+        assert!(!valid_image_dimensions(0, 1));
+        assert!(!valid_image_dimensions(-1, 1));
+        assert!(!valid_image_dimensions(65_536, 1));
+        assert!(!valid_image_dimensions(65_535, 65_535));
+        assert!(valid_image_dimensions(16_320, 12_240));
+        assert!(valid_image_dimensions(4_032, 3_024));
+        assert!(valid_image_dimensions(60_000, 4_000));
+    }
+
     use super::*;
 
     #[test]

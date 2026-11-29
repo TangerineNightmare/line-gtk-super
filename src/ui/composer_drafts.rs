@@ -202,6 +202,7 @@ pub(super) fn refresh(state: &AppState) {
             .spacing(4)
             .build();
         if matches!(guess_media_o_type(path), "image" | "gif")
+            && crate::sticker_anim::safe_image_info(path).is_some()
             && let Ok(pixbuf) = Pixbuf::from_file_at_scale(path, 112, 80, true)
         {
             let picture = gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&pixbuf));

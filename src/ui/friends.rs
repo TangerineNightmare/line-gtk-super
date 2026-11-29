@@ -302,6 +302,7 @@ fn append_friend_row(ui: &FriendsUi, friend: &ChatInfo) {
         .build();
     if let Some(path) = friend.avatar_path.as_deref()
         && std::path::Path::new(path).exists()
+        && crate::sticker_anim::safe_image_info(path).is_some()
         && let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file_at_scale(path, 80, 80, true)
     {
         let tex = gtk::gdk::Texture::for_pixbuf(&pixbuf);
