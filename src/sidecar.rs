@@ -30,7 +30,11 @@ fn upload_timeout(file_path: &str) -> Duration {
 }
 
 fn request_timeout(method: &str) -> Duration {
-    if method.starts_with("login_") {
+    if method == "login_qr" {
+        // LINE allows two 150-second polls each for QR scan and PIN
+        // confirmation; add setup and key import time on top.
+        Duration::from_secs(11 * 60)
+    } else if method.starts_with("login_") {
         Duration::from_secs(420)
     } else if matches!(
         method,
@@ -1547,7 +1551,7 @@ mod authentication_tests {
     fn authentication_allows_mobile_verification_time() {
         assert_eq!(request_timeout("ping"), Duration::from_secs(30));
         assert!(request_timeout("login_email") > Duration::from_secs(360));
-        assert!(request_timeout("login_qr") > Duration::from_secs(360));
+        assert!(request_timeout("login_qr") >= Duration::from_secs(4 * 150 + 60));
     }
 
     #[test]
