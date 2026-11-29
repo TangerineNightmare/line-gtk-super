@@ -14,7 +14,7 @@ import { fromFileUrl, join } from "@std/path";
 import { atomicWriteJson, ensurePrivateDir } from "./storage.ts";
 import { parseCacheKey } from "./cache_crypto.ts";
 import { readMessageFile, writeMessageFile } from "./message_store.ts";
-import { AuthStore, LineDevice, restoreSession } from "./auth.ts";
+import { AuthStore, LineDevice, restoreSessionWithFallback } from "./auth.ts";
 import { emailLoginError } from "./email_login.ts";
 import { CachePolicy, policyFor } from "./cache_policy.ts";
 import { contactKind, picturePathOf, profileUrl } from "./contacts.ts";
@@ -835,7 +835,16 @@ const connectionRecovery = createConnectionRecovery({
   restore: async (current) => {
     const token = current.authToken;
     const device = await loadAuthDevice();
-    return await restoreSession(token, device, storagePath, LINE_VERSION);
+    const restored = await restoreSessionWithFallback(
+      token,
+      device,
+      storagePath,
+      LINE_VERSION,
+    );
+    if (restored.device !== device) {
+      await saveAuth(restored.client.authToken, restored.device);
+    }
+    return restored.client;
   },
   activate: (next) => {
     client = next;
@@ -3257,10 +3266,10 @@ if (bootAuth) {
   // Keep stdin responsive (including ping) while a server is unavailable.
   void (async () => {
     let auth = bootAuth;
-    const device = bootDevice;
+    let device = bootDevice;
     try {
       const restored = await restoreWithRetry(async () => {
-        const candidate = await restoreSession(
+        const result = await restoreSessionWithFallback(
           auth,
           device,
           storagePath,
@@ -3268,6 +3277,8 @@ if (bootAuth) {
           undefined,
           createLineFetch(25_000, undefined, controller.signal),
         );
+        const candidate = result.client;
+        device = result.device;
         controller.signal.throwIfAborted();
         // Save refreshed credentials before another request can fail.
         auth = candidate.authToken;

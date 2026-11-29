@@ -35,6 +35,53 @@ export async function restoreSession(
   });
 }
 
+export function isAppTypeMismatchError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("ApplicationType mismatch");
+}
+
+function fallbackDeviceFor(device: LineDevice): LineDevice | null {
+  if (device === "DESKTOPWIN") return "ANDROIDSECONDARY";
+  if (device === "ANDROIDSECONDARY") return "DESKTOPWIN";
+  return null;
+}
+
+// A login that failed halfway can leave the refresh token issued for one
+// device type while auth-device.txt names the other. Retry once as the other
+// secondary device instead of sending the user back to the QR screen.
+export async function restoreSessionWithFallback(
+  token: string,
+  device: LineDevice,
+  storagePath: string,
+  androidVersion: string,
+  authenticate: typeof loginWithAuthToken = loginWithTokenKeys,
+  fetcher: ReturnType<typeof createLineFetch> = createLineFetch(),
+) {
+  try {
+    const client = await restoreSession(
+      token,
+      device,
+      storagePath,
+      androidVersion,
+      authenticate,
+      fetcher,
+    );
+    return { client, device };
+  } catch (error) {
+    const fallback = fallbackDeviceFor(device);
+    if (!fallback || !isAppTypeMismatchError(error)) throw error;
+    const client = await restoreSession(
+      token,
+      fallback,
+      storagePath,
+      androidVersion,
+      authenticate,
+      fetcher,
+    );
+    return { client, device: fallback };
+  }
+}
+
 export class AuthStore {
   readonly tokenPath: string;
   readonly devicePath: string;

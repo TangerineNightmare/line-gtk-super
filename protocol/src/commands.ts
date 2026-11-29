@@ -2,7 +2,7 @@ import { fetchMentionMembers, mentionMetadata } from "./mentions.ts";
 import { type Client, type TalkMessage } from "@evex/linejs";
 import { loginWithQrKeys } from "./key_login.ts";
 import { join } from "@std/path";
-import { createAuthStorage, restoreSession } from "./auth.ts";
+import { createAuthStorage, restoreSessionWithFallback } from "./auth.ts";
 import { authenticateEmail } from "./email_login.ts";
 import type { CachePolicy } from "./cache_policy.ts";
 import { contactKind, friendName, picturePathOf } from "./contacts.ts";
@@ -348,8 +348,14 @@ export function createCommandService(runtime: CommandRuntime) {
       fail(id, "no_auth_token");
       return;
     }
-    const device = await loadAuthDevice();
-    client = await restoreSession(auth, device, storagePath, LINE_VERSION);
+    const restored = await restoreSessionWithFallback(
+      auth,
+      await loadAuthDevice(),
+      storagePath,
+      LINE_VERSION,
+    );
+    client = restored.client;
+    const device = restored.device;
     runtime.setClient(client);
     await saveAuth(client.authToken, device);
     const profile = await client.getMyProfile();
