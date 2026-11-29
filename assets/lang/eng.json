@@ -878,5 +878,6 @@
   "schedule_remove": "Remove from list",
   "location": "Location",
   "location_unavailable": "Location coordinates are unavailable",
-  "open_map": "Open in Google Maps"
+  "open_map": "Open in Google Maps",
+  "copy_message_urls": "Copy links"
 }

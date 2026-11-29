@@ -878,5 +878,6 @@
   "schedule_remove": "一覧から削除",
   "location": "位置情報",
   "location_unavailable": "位置情報の座標がありません",
-  "open_map": "Google マップで開く"
+  "open_map": "Google マップで開く",
+  "copy_message_urls": "リンクをコピー"
 }

@@ -30,6 +30,9 @@ pub(super) fn append_menu(menu: &gio::Menu, message: &MessageInfo) {
     if text_eligible(message) {
         items.push(("copy_message", "win.copy-message"));
         items.push(("copy_message_select", "win.select-copy-message"));
+        if !https_urls_for_clipboard(&message.text).is_empty() {
+            items.push(("copy_message_urls", "win.copy-message-links"));
+        }
     }
     if image_eligible(message) {
         items.push(("copy_image", "win.copy-image"));
@@ -47,6 +50,24 @@ pub(super) fn append_menu(menu: &gio::Menu, message: &MessageInfo) {
 }
 
 pub(super) fn wire(state: &AppState) {
+    let action = gio::SimpleAction::new("copy-message-links", Some(glib::VariantTy::STRING));
+    let s = state.clone();
+    action.connect_activate(move |_, value| {
+        let Some(id) = value.and_then(|value| value.str()) else {
+            return;
+        };
+        let links = s
+            .reply_messages
+            .borrow()
+            .get(id)
+            .filter(|message| text_eligible(message))
+            .map(|message| https_urls_for_clipboard(&message.text));
+        if let Some(links) = links.filter(|links| !links.is_empty()) {
+            s.window.clipboard().set_text(&links);
+        }
+    });
+    state.window.add_action(&action);
+
     for (name, select) in [("copy-message", false), ("select-copy-message", true)] {
         let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
         let s = state.clone();
@@ -89,6 +110,70 @@ pub(super) fn wire(state: &AppState) {
         media::request_media_download(&s, &message, "copy_image");
     });
     state.window.add_action(&action);
+}
+
+/// Every HTTPS link in the text, in order and one per line.
+fn https_urls_for_clipboard(text: &str) -> String {
+    let mut urls = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("https://") {
+        rest = &rest[start..];
+        let end = rest
+            .find(|c: char| {
+                c.is_whitespace()
+                    || matches!(
+                        c,
+                        '<' | '>'
+                            | '"'
+                            | '\''
+                            | '`'
+                            | '，'
+                            | '。'
+                            | '；'
+                            | '！'
+                            | '？'
+                            | '「'
+                            | '」'
+                            | '『'
+                            | '』'
+                            | '（'
+                            | '）'
+                            | '【'
+                            | '】'
+                            | '、'
+                    )
+            })
+            .unwrap_or(rest.len());
+        let mut url = &rest[..end];
+        loop {
+            let trimmed = url.trim_end_matches(['.', ',', ';', '!', '?', ':']);
+            if trimmed.len() != url.len() {
+                url = trimmed;
+                continue;
+            }
+            let Some(last) = url.chars().last() else {
+                break;
+            };
+            let opening = match last {
+                ')' => '(',
+                ']' => '[',
+                '}' => '{',
+                _ => break,
+            };
+            if url.chars().filter(|c| *c == last).count()
+                > url.chars().filter(|c| *c == opening).count()
+            {
+                url = &url[..url.len() - last.len_utf8()];
+            } else {
+                break;
+            }
+        }
+        if reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some()) {
+            urls.push(url.to_owned());
+        }
+        rest = &rest[end..];
+    }
+    urls.join("\n")
 }
 
 fn selection_dialog(text: &str) -> libadwaita::Dialog {
@@ -236,6 +321,25 @@ mod tests {
         assert_eq!(buffer.text(&start, &end, false), "😀");
         buffer.place_cursor(&buffer.start_iter());
         assert!(!copy_selection.is_sensitive());
+    }
+
+    #[test]
+    fn copy_https_urls_preserves_order_queries_duplicates_and_balanced_brackets() {
+        let text = "網址：https://example.com/a?q=1&b=2#section，另見（https://example.org/wiki/Test_(one)）。\n<https://example.net/三> https://[::1]/path https://example.com/a?q=1&b=2#section";
+        assert_eq!(
+            super::https_urls_for_clipboard(text),
+            "https://example.com/a?q=1&b=2#section\nhttps://example.org/wiki/Test_(one)\nhttps://example.net/三\nhttps://[::1]/path\nhttps://example.com/a?q=1&b=2#section"
+        );
+        assert_eq!(
+            super::https_urls_for_clipboard(
+                "[link](https://example.com/a). \"https://example.org/b\"; http://example.net https://"
+            ),
+            "https://example.com/a\nhttps://example.org/b"
+        );
+        assert_eq!(
+            super::https_urls_for_clipboard("no links http://example.com"),
+            ""
+        );
     }
 
     #[test]

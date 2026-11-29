@@ -805,5 +805,6 @@
   "schedule_remove": "ลบออกจากรายการ",
   "location": "ตำแหน่ง",
   "location_unavailable": "ไม่มีพิกัดของตำแหน่งนี้",
-  "open_map": "เปิดใน Google Maps"
+  "open_map": "เปิดใน Google Maps",
+  "copy_message_urls": "คัดลอกลิงก์"
 }
