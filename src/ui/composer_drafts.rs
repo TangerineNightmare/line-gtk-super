@@ -208,7 +208,20 @@ pub(super) fn refresh(state: &AppState) {
             let picture = gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&pixbuf));
             picture.set_size_request(112, 80);
             picture.set_alternative_text(Some(&crate::i18n::t("preview_photo")));
-            card.append(&picture);
+            let open = gtk::Button::builder()
+                .child(&picture)
+                .tooltip_text(crate::i18n::t("preview_photo"))
+                .css_classes(["flat"])
+                .build();
+            let s = state.clone();
+            let target = path.to_string_lossy().into_owned();
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            open.connect_clicked(move |_| open_attachment_preview(&s, &target, &name));
+            card.append(&open);
         } else {
             let icon = gtk::Image::from_icon_name("mail-attachment-symbolic");
             icon.set_size_request(112, 80);

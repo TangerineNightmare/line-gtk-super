@@ -356,6 +356,15 @@ pub(super) fn open_media_viewer_for(
     win.present();
 }
 
+/// Opens a staged attachment to look at before sending, without the draw and
+/// send tools of the normal image viewer.
+pub(super) fn open_attachment_preview(state: &AppState, path: &str, name: &str) {
+    let (win, viewer) = MediaViewer::new(&state.window, ViewerKind::Image, None);
+    viewer.show_item(state, path, "IMAGE", name, None);
+    viewer.actions.set_visible(false);
+    win.present();
+}
+
 pub(super) struct MediaViewer {
     pub window: glib::WeakRef<gtk::Window>,
     root: gtk::Box,
