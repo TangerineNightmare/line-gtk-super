@@ -167,7 +167,7 @@ export function createMessageView(runtime: MessageViewRuntime) {
   }
 
   function extractFlex(meta: Record<string, string>): Json | null {
-    const altText = meta.ALT_TEXT || "";
+    let altText = meta.ALT_TEXT || "";
     let root: unknown = null;
     if (meta.FLEX_JSON) {
       try {
@@ -176,6 +176,17 @@ export function createMessageView(runtime: MessageViewRuntime) {
         root = null;
       }
     }
+    // A full Flex message wraps the bubble or carousel in {type: "flex"}.
+    if (
+      root && typeof root === "object" && "type" in root && root.type === "flex"
+    ) {
+      if (!altText && "altText" in root && typeof root.altText === "string") {
+        altText = root.altText;
+      }
+      root = "contents" in root ? root.contents : null;
+    }
+    const hasContents = !!root && typeof root === "object" && "type" in root &&
+      ["bubble", "carousel", "box"].includes(String(root.type));
     const firstText = (node: unknown, depth = 0): string => {
       if (!node || typeof node !== "object" || depth > 12) return "";
       if (Array.isArray(node)) {
@@ -221,7 +232,11 @@ export function createMessageView(runtime: MessageViewRuntime) {
           explicit || o.text || firstText(o) || a.data || a.uri || "Action",
         );
         const kind = String(a.type || "postback").toLowerCase();
-        const data = a.data != null ? String(a.data) : null;
+        const data = a.text != null && kind === "message"
+          ? String(a.text)
+          : a.data != null
+          ? String(a.data)
+          : null;
         const uri = a.uri != null
           ? String(a.uri)
           : (a.url != null ? String(a.url) : null);
@@ -235,11 +250,16 @@ export function createMessageView(runtime: MessageViewRuntime) {
     };
     walk(root);
 
-    if (!altText && !texts.length && !actions.length) return null;
+    if (!altText && !texts.length && !actions.length && !hasContents) {
+      return null;
+    }
     return {
       altText: altText || texts[0] || "Flex message",
       texts: texts.slice(0, 8),
       actions,
+      // The GUI lays out this tree natively; images show as placeholders and
+      // nothing in it is fetched.
+      ...(hasContents ? { contents: root } : {}),
     };
   }
 

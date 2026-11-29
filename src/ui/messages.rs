@@ -1537,6 +1537,21 @@ pub(super) fn append_flex_card(
     {
         return;
     }
+    if let Some(contents) = &flex.contents {
+        let s = state.clone();
+        let msg_id = msg.id.clone();
+        let chat = state.current_chat.borrow().clone().unwrap_or_default();
+        if let Some(card) = super::flex::render(
+            contents,
+            std::rc::Rc::new(move |action| {
+                handle_flex_action(&s, &chat, &msg_id, &action);
+            }),
+        ) {
+            bubble.add_css_class("line-bubble-flex");
+            bubble.append(&card);
+            return;
+        }
+    }
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)

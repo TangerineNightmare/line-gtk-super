@@ -184,6 +184,9 @@ pub struct FlexInfo {
     pub texts: Vec<String>,
     #[serde(default)]
     pub actions: Vec<FlexAction>,
+    /// The bubble, carousel or box tree, rendered natively when present.
+    #[serde(default)]
+    pub contents: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]

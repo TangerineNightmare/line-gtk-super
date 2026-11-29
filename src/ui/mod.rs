@@ -20,6 +20,7 @@ mod downloads;
 mod emoji_view;
 mod emojis;
 mod events;
+mod flex;
 mod friends;
 mod hidden_chats;
 mod history;

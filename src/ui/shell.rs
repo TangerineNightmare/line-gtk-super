@@ -1327,6 +1327,12 @@ pub fn load_css() {
             max-width: min(420px, 72%);
         }
         .line-flex-title { font-weight: 700; }
+        .line-bubble.line-bubble-flex {
+            padding: 0;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+        }
         .line-flex-action { margin-top: 4px; }
         .line-poll-choice progressbar trough, .line-poll-choice progressbar progress { min-height: 4px; }
         .line-link-preview { border-radius: 10px; padding: 8px; background: alpha(@card_bg_color, 0.75); border: 1px solid alpha(@borders, 0.5); max-width: 360px; }

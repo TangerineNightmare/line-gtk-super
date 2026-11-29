@@ -430,6 +430,7 @@ mod tests {
             alt_text: String::new(),
             texts: Vec::new(),
             actions: uris.iter().map(|u| action(*u)).collect(),
+            contents: None,
         }
     }
 
