@@ -81,6 +81,33 @@ export type OutgoingMediaRuntime = {
   fail: (id: number | string | null, error: string) => void;
 };
 
+const MAX_CACHE_NAME_BYTES = 240;
+
+/**
+ * Cache file name for a received file. Linux file names are limited to 255
+ * bytes, which a long multibyte name exceeds; shorten the stem and keep the
+ * extension so the file still opens with the right application.
+ */
+export function cacheFileName(messageId: string, name: string): string {
+  const encoder = new TextEncoder();
+  const safe = name.replace(/[\/\\\0]/g, "_");
+  const full = `${messageId}.${safe}`;
+  if (encoder.encode(full).length <= MAX_CACHE_NAME_BYTES) return full;
+  const dot = safe.lastIndexOf(".");
+  const ext = dot > 0 && safe.length - dot <= 16 ? safe.slice(dot) : "";
+  const budget = MAX_CACHE_NAME_BYTES -
+    encoder.encode(`${messageId}.${ext}`).length;
+  let stem = "";
+  let used = 0;
+  for (const char of ext ? safe.slice(0, dot) : safe) {
+    const size = encoder.encode(char).length;
+    if (used + size > budget) break;
+    stem += char;
+    used += size;
+  }
+  return `${messageId}.${stem || "file"}${ext}`;
+}
+
 export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
   const {
     mediaDir,
@@ -300,7 +327,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       }
       // Generic file: keep a copy for re-open.
       const name = filePath.split("/").pop() || "file.bin";
-      const dest = join(mediaDir, `${messageId}.${name}`);
+      const dest = join(mediaDir, cacheFileName(messageId, name));
       await Deno.writeFile(dest, data);
       return { imagePath: null, audioPath: null, filePath: dest };
     } catch (e) {
@@ -837,7 +864,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       ];
       if (fileName) {
         localCandidates.unshift(
-          join(mediaDir, `${messageId}.${fileName.replace(/[\/\\]/g, "_")}`),
+          join(mediaDir, cacheFileName(messageId, fileName)),
         );
       }
       for (const p of localCandidates) {
@@ -890,7 +917,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
         dest = join(
           mediaDir,
           fileName && fileName.includes(".")
-            ? `${messageId}.${fileName.replace(/[\/\\]/g, "_")}`
+            ? cacheFileName(messageId, fileName)
             : `${messageId}.${ext}`,
         );
         await Deno.writeFile(dest, got.buf);
