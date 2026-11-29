@@ -146,6 +146,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         ),
         ProtocolEvent::SessionFailed { error } => {
             cache_boot::abort(state);
+            scheduled_replies::interrupt(state);
             *state.session_ready.borrow_mut() = false;
             hide_upload_progress(state);
             if auto_login::restore_failed(state, &error) {
@@ -766,6 +767,23 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             error,
         } => {
             let pending = state.pending.borrow_mut().remove(&id);
+            if let Some(Pending::ScheduledSend {
+                reservation_id,
+                account,
+                chat_mid,
+            }) = pending
+            {
+                scheduled_replies::response(
+                    state,
+                    reservation_id,
+                    &account,
+                    &chat_mid,
+                    ok,
+                    &result,
+                    error.as_deref(),
+                );
+                return;
+            }
             if let Some(Pending::NotificationReply { ui }) = pending.as_ref() {
                 if let Some(ui) = ui.upgrade() {
                     notification_reply::response(state, &ui, ok, &result, error.as_deref());
@@ -1207,6 +1225,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::PreviewDownload { .. }
                     | Pending::MessageSearch { .. }
                     | Pending::SharedMessageContext { .. }
+                    | Pending::ScheduledSend { .. }
                     | Pending::Unsend { .. }
                     | Pending::Poll { .. }
                     | Pending::PollCreate { .. }
@@ -1232,6 +1251,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
             }
             read_details::close();
+            scheduled_replies::interrupt(state);
             resume_sync::cancel(state);
             albums::close(state);
             conversation_settings::close();
@@ -1316,6 +1336,7 @@ pub(super) fn on_logged_in(state: &AppState, result: &serde_json::Value) {
     state.reader_avatars.borrow_mut().clear();
     let saved_view = cache_boot::active(state);
     chat_snapshots::clear();
+    scheduled_replies::interrupt(state);
     contact_blocks::reset(state);
     user_profile::close();
     user_profile::update_header(state, None);

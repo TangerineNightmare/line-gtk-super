@@ -33,6 +33,10 @@ import {
   mergeDelta,
   reachesCursor,
 } from "./message_delta.ts";
+import {
+  createScheduledSender,
+  guardedScheduledTalk,
+} from "./scheduled_send.ts";
 
 type Json = Record<string, unknown>;
 type ChatCache = { at: number; chats: ChatRow[] };
@@ -48,6 +52,7 @@ export type CommandRuntime = {
   getClient: () => Client | null;
   setClient: (client: Client) => void;
   isListening: () => boolean;
+  isBlocked?: (mid: string) => boolean;
   setAuthDead: (dead: boolean) => void;
   getChatCache: () => ChatCache | null;
   setChatCache: (cache: ChatCache | null) => void;
@@ -138,6 +143,41 @@ export function createCommandService(runtime: CommandRuntime) {
   });
   let recordedFor: Client | null = null;
   const recorded = new Set<string>();
+  const scheduledSend = createScheduledSender({
+    account: () => runtime.getClient()?.base.profile?.mid ?? "",
+    ready: runtime.isListening,
+    blocked: (mid) => runtime.isBlocked?.(mid) ?? true,
+    session: runtime.getClient,
+    send: async (input, check) => {
+      const client = runtime.getClient()!;
+      const original = runtime.msgCache.get(input.chatMid)?.messages.find((
+        message,
+      ) => message.id === input.replyToMessageId);
+      const sent = await guardedScheduledTalk(client.base, input.sendAt, check)
+        .sendMessage({
+          to: input.chatMid,
+          text: input.text,
+          relatedMessageId: input.replyToMessageId,
+          e2ee: true,
+        });
+      if (!sent?.id) throw new Error("送信結果のIDがありません");
+      const message = {
+        ...runtime.sentMessagePayload(sent, input.chatMid, input.text),
+        replyTo: input.replyToMessageId
+          ? (original
+            ? replySnapshot(original)
+            : { messageId: input.replyToMessageId })
+          : null,
+      };
+      // 処理中に別アカウントになった場合は、そのキャッシュへ混入させない。
+      if (runtime.getClient() === client) {
+        runtime.msgCache.delete(input.chatMid);
+        runtime.setChatCache(null);
+        runtime.touchChatPreviewFromMessage(message);
+      }
+      return { message };
+    },
+  });
   let loginInFlight = false;
   async function withLogin(
     id: number | string | null,
@@ -1246,5 +1286,6 @@ export function createCommandService(runtime: CommandRuntime) {
         })();
       }
     },
+    sendScheduledMessage: scheduledSend,
   };
 }
