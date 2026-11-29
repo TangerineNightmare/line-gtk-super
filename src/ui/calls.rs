@@ -117,6 +117,8 @@ pub(super) fn answer_voice_call(state: &AppState) {
     ) {
         Ok(_) => {
             *state.incoming_call_from.borrow_mut() = None;
+            *state.incoming_call_id.borrow_mut() = None;
+            dismiss_call_notification(state);
             *state.active_call_peer.borrow_mut() = Some(from.clone());
             let name = peer_display_name(state, &from);
             ensure_call_window(
@@ -132,6 +134,8 @@ pub(super) fn answer_voice_call(state: &AppState) {
 pub(super) fn decline_voice_call(state: &AppState) {
     let _ = state.sidecar.call_decline();
     *state.incoming_call_from.borrow_mut() = None;
+    *state.incoming_call_id.borrow_mut() = None;
+    dismiss_call_notification(state);
     close_active_call_ui(state);
     toast(state, &crate::i18n::t("call_declined"));
 }
@@ -139,6 +143,8 @@ pub(super) fn decline_voice_call(state: &AppState) {
 pub(super) fn end_voice_call(state: &AppState) {
     let _ = state.sidecar.call_end();
     *state.incoming_call_from.borrow_mut() = None;
+    *state.incoming_call_id.borrow_mut() = None;
+    dismiss_call_notification(state);
     close_active_call_ui(state);
 }
 
@@ -302,6 +308,10 @@ pub(super) fn handle_call_state(
         }
         _ => {}
     }
+}
+
+pub(super) fn dismiss_call_notification(state: &AppState) {
+    state.app.withdraw_notification("line-gtk-call");
 }
 
 pub(super) fn notify_call_incoming(state: &AppState, name: &str) {

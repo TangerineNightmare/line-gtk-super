@@ -252,6 +252,7 @@ let bootRestoreController: AbortController | null = null;
 
 calls.configureCallRuntime({
   getClient: () => client,
+  dataDir,
   loadAuthDevice,
   emitEvent,
   ok,
@@ -797,6 +798,7 @@ const listener = createListener({
   },
   handleIncomingCall: calls.handleIncomingCall,
   handleCallCancel: calls.handleCallCancel,
+  handleCallMessage: calls.handleCallMessage,
   shouldIgnoreMessage: contactBlocks.ignoreMessage,
   getClient: () => client,
   observeMessage: (message) => {
@@ -961,6 +963,7 @@ let workGen = 0;
 function cancelBackgroundWork() {
   workGen++;
   listener.cancelRetries();
+  calls.resetIncomingCall();
   for (const mid of [...mediaEpoch.keys()]) {
     bumpMediaEpoch(mid);
   }

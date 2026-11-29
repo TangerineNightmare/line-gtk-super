@@ -12,6 +12,8 @@ export type ListenerRuntime = {
   prepareMessage?: (message: Json) => Promise<Json | null>;
   handleIncomingCall: typeof calls.handleIncomingCall;
   handleCallCancel: typeof calls.handleCallCancel;
+  /** A CALL message means the ringing call was answered or ended somewhere. */
+  handleCallMessage?: (chatMid: string) => void;
   shouldIgnoreMessage?: (message: Json) => boolean;
   getClient: () => Client | null;
   observeMessage?: (message: Json) => void;
@@ -88,6 +90,9 @@ export function createListener(runtime: ListenerRuntime) {
       ) return;
       if (runtime.shouldIgnoreMessage?.(message)) return;
       const peer = conversationMid(message);
+      if (String(message.contentType ?? "").toUpperCase() === "CALL") {
+        runtime.handleCallMessage?.(peer);
+      }
       const successful = message.decryptionFailed !== true;
       if (message.id) {
         const key = `${account}:${peer}:${message.id}`;
@@ -156,6 +161,14 @@ export function createListener(runtime: ListenerRuntime) {
         if (runtime.getClient() !== client) return;
         const type = String(op?.type ?? "");
         if (runtime.handleReadReceipt(op)) {
+          return;
+        } else if (type === "CANCEL_CALL" || type === "51") {
+          runtime.handleCallCancel({
+            callMid: op.param1,
+            from: op.param2,
+            reason: op.param3,
+            raw: op,
+          });
           return;
         } else if (
           type.includes("ADD_CONTACT") ||
