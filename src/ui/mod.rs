@@ -17,6 +17,7 @@ mod contact_blocks;
 mod conversation_settings;
 mod diagnostics;
 mod downloads;
+mod emoji_view;
 mod emojis;
 mod events;
 mod friends;

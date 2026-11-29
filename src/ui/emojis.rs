@@ -140,29 +140,22 @@ fn render(textures: &HashMap<String, gdk::Texture>, content: &EmojiText) {
     buffer.set_text("");
     let mut iter = buffer.end_iter();
     let mut previous = 0;
-    let mut measured = String::new();
-    let mut images = 0;
     let mut shifts: Vec<(usize, usize)> = Vec::new();
     for (start, end, key) in ranges(&content.text, &content.emojis) {
         buffer.insert(&mut iter, &content.text[previous..start]);
-        measured.push_str(&content.text[previous..start]);
         if let Some(texture) = textures.get(&key) {
             buffer.insert_paintable(&mut iter, texture);
             shifts.push((
                 content.text[..end].chars().count(),
                 content.text[start..end].chars().count() - 1,
             ));
-            measured.push('　');
-            images += 1;
         } else {
             // 取得失敗時も代替テキストを残し、本文を欠落させない。
             buffer.insert(&mut iter, &content.text[start..end]);
-            measured.push_str(&content.text[start..end]);
         }
         previous = end;
     }
     buffer.insert(&mut iter, &content.text[previous..]);
-    measured.push_str(&content.text[previous..]);
     let tag = buffer.tag_table().lookup("mention").unwrap_or_else(|| {
         let tag = gtk::TextTag::builder()
             .name("mention")
@@ -207,9 +200,8 @@ fn render(textures: &HashMap<String, gdk::Texture>, content: &EmojiText) {
             &buffer.iter_at_offset(adjust(link.end) as i32),
         );
     }
-    let layout = content.view.create_pango_layout(Some(&measured));
-    let width = (layout.pixel_size().0 + images * 14).clamp(28, 340);
-    content.view.set_width_request(width);
+    // EmojiView measures its own width and height from the buffer.
+    content.view.queue_resize();
 }
 
 fn links_for(
@@ -236,13 +228,14 @@ fn links_for(
 }
 
 pub(super) fn append(state: &AppState, bubble: &gtk::Box, message: &MessageInfo) {
-    let view = gtk::TextView::builder()
-        .editable(false)
-        .cursor_visible(false)
-        .wrap_mode(gtk::WrapMode::WordChar)
-        .accepts_tab(false)
-        .css_classes(["line-bubble-text", "line-emoji-text"])
-        .build();
+    let view: gtk::TextView = glib::Object::builder::<super::emoji_view::EmojiView>()
+        .property("editable", false)
+        .property("cursor-visible", false)
+        .property("wrap-mode", gtk::WrapMode::WordChar)
+        .property("accepts-tab", false)
+        .build()
+        .upcast();
+    view.set_css_classes(&["line-bubble-text", "line-emoji-text"]);
     view.set_cursor_from_name(Some("default"));
     view.update_property(&[gtk::accessible::Property::Label(&message.text)]);
     let content = EmojiText {
@@ -257,7 +250,7 @@ pub(super) fn append(state: &AppState, bubble: &gtk::Box, message: &MessageInfo)
         ),
     };
     render(&state.emoji_textures.borrow(), &content);
-    // 親の日本語フォントが適用された後に幅を測り直す。
+    // 親のフォントと配色が適用された後に描き直す。
     let textures = state.emoji_textures.clone();
     let weak = view.downgrade();
     let text = message.text.clone();
