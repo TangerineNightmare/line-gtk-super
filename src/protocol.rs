@@ -1,6 +1,22 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// A missing list is empty; a list that is present but malformed is an error,
+/// so the caller can keep what it shows instead of replacing it with nothing.
+pub fn parse_chats(value: Option<&Value>) -> serde_json::Result<Vec<ChatInfo>> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(value) => serde_json::from_value(value.clone()),
+    }
+}
+
+pub fn parse_messages(value: Option<&Value>) -> serde_json::Result<Vec<MessageInfo>> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(value) => serde_json::from_value(value.clone()),
+    }
+}
+
 /// A timeout after submission is distinct from a confirmed rejection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -543,6 +559,23 @@ pub enum ProtocolEvent {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chat_and_message_lists_reject_malformed_payloads_and_accept_lists() {
+        use super::{parse_chats, parse_messages};
+        use serde_json::json;
+        assert!(parse_chats(None).unwrap().is_empty());
+        assert!(parse_chats(Some(&json!([]))).is_ok());
+        assert_eq!(
+            parse_chats(Some(&json!([{"mid":"m","name":"chat"}])))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(parse_chats(Some(&json!({"bad":true}))).is_err());
+        assert!(parse_messages(Some(&json!([]))).is_ok());
+        assert!(parse_messages(Some(&json!({"bad":true}))).is_err());
+    }
+
     use super::*;
 
     #[test]

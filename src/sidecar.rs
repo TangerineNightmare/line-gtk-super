@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
+/// Far above any real response (a full chat list or message page is well
+/// under a megabyte); only a runaway frame is dropped, never the connection.
+const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+const MAX_STDERR_LINE_BYTES: usize = 1024 * 1024;
 
 /// LINE uploads carry the whole file before answering. Scale the deadline with
 /// the file size (a slow 64 KiB/s link plus setup overhead) instead of failing
@@ -188,8 +192,21 @@ impl Sidecar {
         thread::Builder::new()
             .name("line-sidecar-stderr".into())
             .spawn(move || {
-                for line in BufReader::new(stderr).lines().map_while(|line| line.ok()) {
-                    tracing::warn!(target: "line_gtk::protocol", "{line}");
+                let mut reader = BufReader::new(stderr);
+                loop {
+                    match read_bounded_line(&mut reader, MAX_STDERR_LINE_BYTES) {
+                        Ok(Some(line)) => tracing::warn!(
+                            target: "line_gtk::protocol",
+                            "{}",
+                            String::from_utf8_lossy(&line).trim_end()
+                        ),
+                        Ok(None) => break,
+                        Err(FrameReadError::TooLong) => tracing::warn!(
+                            target: "line_gtk::protocol",
+                            "sidecar stderr line exceeded the size limit and was dropped"
+                        ),
+                        Err(FrameReadError::Io) => break,
+                    }
                 }
             })
             .context("failed to start sidecar stderr reader")?;
@@ -721,12 +738,24 @@ fn read_loop<R: std::io::Read>(
     generation_counter: &AtomicU64,
     generation: u64,
 ) {
-    let reader = BufReader::new(stdout);
-    for line in reader.lines() {
+    let mut reader = BufReader::new(stdout);
+    loop {
+        let frame = read_bounded_line(&mut reader, MAX_FRAME_BYTES);
         if generation_counter.load(Ordering::SeqCst) != generation {
             break;
         }
-        let Ok(line) = line else { break };
+        let bytes = match frame {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) | Err(FrameReadError::Io) => break,
+            Err(FrameReadError::TooLong) => {
+                tracing::warn!("dropped a protocol frame larger than {MAX_FRAME_BYTES} bytes");
+                continue;
+            }
+        };
+        let Ok(line) = std::str::from_utf8(&bytes) else {
+            tracing::warn!("dropped a protocol frame that was not valid UTF-8");
+            continue;
+        };
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -1424,6 +1453,50 @@ fn spawn_timeout_worker(
         });
 }
 
+#[derive(Debug, PartialEq)]
+enum FrameReadError {
+    TooLong,
+    Io,
+}
+
+/// Reads one newline-terminated frame of at most `limit` bytes. An oversized
+/// frame is drained up to its newline so the next frame still parses.
+fn read_bounded_line<R: BufRead>(
+    reader: &mut R,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, FrameReadError> {
+    let mut line = Vec::new();
+    let mut oversized = false;
+    loop {
+        let available = reader.fill_buf().map_err(|_| FrameReadError::Io)?;
+        if available.is_empty() {
+            return match (oversized, line.is_empty()) {
+                (true, _) => Err(FrameReadError::TooLong),
+                (false, true) => Ok(None),
+                (false, false) => Ok(Some(line)),
+            };
+        }
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let count = newline.map_or(available.len(), |index| index + 1);
+        if !oversized {
+            if line.len() + count > limit {
+                oversized = true;
+                line = Vec::new();
+            } else {
+                line.extend_from_slice(&available[..count]);
+            }
+        }
+        reader.consume(count);
+        if newline.is_some() {
+            return if oversized {
+                Err(FrameReadError::TooLong)
+            } else {
+                Ok(Some(line))
+            };
+        }
+    }
+}
+
 impl Drop for Sidecar {
     fn drop(&mut self) {
         self.stop_process();
@@ -1678,6 +1751,42 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn bounded_reader_drops_only_the_oversized_frame() {
+        let input = [
+            b"short\n".to_vec(),
+            vec![b'x'; 20],
+            b"\n\xff\xfe\nnext".to_vec(),
+        ]
+        .concat();
+        let mut reader = BufReader::with_capacity(4, input.as_slice());
+        assert_eq!(
+            read_bounded_line(&mut reader, 8).unwrap().unwrap(),
+            b"short\n"
+        );
+        assert_eq!(
+            read_bounded_line(&mut reader, 8),
+            Err(FrameReadError::TooLong)
+        );
+        assert_eq!(
+            read_bounded_line(&mut reader, 8).unwrap().unwrap(),
+            b"\xff\xfe\n"
+        );
+        assert_eq!(read_bounded_line(&mut reader, 8).unwrap().unwrap(), b"next");
+        assert_eq!(read_bounded_line(&mut reader, 8), Ok(None));
+    }
+
+    #[test]
+    fn read_loop_survives_oversized_and_invalid_frames() {
+        let (tx, rx) = async_channel::unbounded();
+        let pending = Arc::new(Mutex::new(HashSet::new()));
+        let generation = AtomicU64::new(1);
+        let mut input = vec![b'{'; MAX_FRAME_BYTES + 1];
+        input.extend_from_slice(b"\n\xff{\n{\"event\":\"pin\",\"pin\":\"42\"}\n");
+        read_loop(input.as_slice(), tx, pending, &generation, 1);
+        assert!(matches!(rx.try_recv().unwrap(), ProtocolEvent::Pin { pin } if pin == "42"));
     }
 
     #[test]

@@ -649,7 +649,9 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                         state.side_spinner.set_spinning(false);
                         state.side_spinner.set_visible(false);
                         let msg = error.unwrap_or_else(|| "Failed to load chats".into());
-                        set_side_state(state, "empty", Some(&msg));
+                        if state.chats.borrow().is_empty() {
+                            set_side_state(state, "empty", Some(&msg));
+                        }
                         toast(state, &msg);
                     }
                     _ => {}
@@ -1006,11 +1008,16 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     return;
                 }
                 if matches!(pending, Some(Pending::ListChats)) {
-                    set_side_state(
-                        state,
-                        "empty",
-                        Some(error.as_deref().unwrap_or("Failed to load chats")),
-                    );
+                    // A failed refresh keeps the chats already on screen.
+                    state.side_spinner.set_spinning(false);
+                    state.side_spinner.set_visible(false);
+                    if state.chats.borrow().is_empty() {
+                        set_side_state(
+                            state,
+                            "empty",
+                            Some(error.as_deref().unwrap_or("Failed to load chats")),
+                        );
+                    }
                 }
                 if matches!(pending, Some(Pending::FetchMessages { .. })) {
                     cache_boot::end(state);
@@ -1072,11 +1079,15 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             match pending {
                 Some(Pending::Login | Pending::LoginEmail) => on_logged_in(state, &result),
                 Some(Pending::ListChats) => {
-                    let chats: Vec<ChatInfo> = result
-                        .get("chats")
-                        .cloned()
-                        .and_then(|v| serde_json::from_value(v).ok())
-                        .unwrap_or_default();
+                    let chats = match crate::protocol::parse_chats(result.get("chats")) {
+                        Ok(chats) => chats,
+                        Err(e) => {
+                            tracing::warn!(
+                                "chat list could not be read, keeping the current one: {e}"
+                            );
+                            return;
+                        }
+                    };
                     let cached = result
                         .get("cached")
                         .and_then(|v| v.as_bool())
@@ -1084,22 +1095,35 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     apply_chats(state, chats, cached);
                 }
                 Some(Pending::ListFriends) => {
-                    let friends: Vec<ChatInfo> = result
-                        .get("friends")
-                        .cloned()
-                        .and_then(|v| serde_json::from_value(v).ok())
-                        .unwrap_or_default();
+                    let friends = match crate::protocol::parse_chats(result.get("friends")) {
+                        Ok(friends) => friends,
+                        Err(e) => {
+                            tracing::warn!(
+                                "friend list could not be read, keeping the current one: {e}"
+                            );
+                            return;
+                        }
+                    };
                     if let Some(ui) = state.friends_ui.borrow().as_ref() {
                         friends::apply_friends(ui, friends);
                     }
                 }
                 Some(Pending::FetchMessages { chat_mid, .. }) => {
                     if state.current_chat.borrow().as_deref() == Some(chat_mid.as_str()) {
-                        let messages: Vec<MessageInfo> = result
-                            .get("messages")
-                            .cloned()
-                            .and_then(|v| serde_json::from_value(v).ok())
-                            .unwrap_or_default();
+                        let messages = match crate::protocol::parse_messages(result.get("messages"))
+                        {
+                            Ok(messages) => messages,
+                            Err(e) => {
+                                tracing::warn!(
+                                    "message list could not be read, keeping the current one: {e}"
+                                );
+                                if !has_message_content(state) {
+                                    set_msg_state(state, "empty", Some("Failed to load messages"));
+                                }
+                                cache_boot::end(state);
+                                return;
+                            }
+                        };
                         read_position::loaded(state, &messages);
                         if !same_message_list(state, &chat_mid, &messages) {
                             apply_messages(state, messages);
