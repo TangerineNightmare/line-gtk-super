@@ -5,7 +5,7 @@ import {
   needsGroupKeyRecreation,
   recreateGroupKey,
 } from "./group_key_recovery.ts";
-import { retagChunkedVideo, videoChunkDigests } from "./media_crypto.ts";
+import { createHash } from "node:crypto";
 
 type Json = Record<string, unknown>;
 
@@ -106,6 +106,18 @@ export function cacheFileName(messageId: string, name: string): string {
     used += size;
   }
   return `${messageId}.${stem || "file"}${ext}`;
+}
+
+/** SHA-256 of each 128 KiB ciphertext chunk, concatenated (the `__ud-hash` body). */
+export function videoChunkDigests(ciphertext: Buffer): Buffer {
+  const digests: Buffer[] = [];
+  for (let offset = 0; offset < ciphertext.length; offset += 131072) {
+    digests.push(
+      createHash("sha256")
+        .update(ciphertext.subarray(offset, offset + 131072)).digest(),
+    );
+  }
+  return Buffer.concat(digests);
 }
 
 export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
@@ -383,6 +395,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       encryptByKeyMaterial: (
         data: Buffer,
         key?: Buffer,
+        options?: { chunked?: boolean },
       ) => Promise<{ keyMaterial: string; encryptedData: Buffer }>;
       encryptE2EEMessage: (
         to: string,
@@ -401,11 +414,12 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     report(0.12, "Encrypting…");
     const plain = Buffer.from(await opts.data.arrayBuffer());
     const isVideo = oType === "video";
-    const encrypted = await e2ee.encryptByKeyMaterial(plain);
+    // Videos are tagged over per-chunk digests, as the LINE app does.
+    const encrypted = await e2ee.encryptByKeyMaterial(plain, undefined, {
+      chunked: isVideo,
+    });
     const keyMaterial = encrypted.keyMaterial;
-    const encryptedData = isVideo
-      ? retagChunkedVideo(encrypted.encryptedData, keyMaterial)
-      : encrypted.encryptedData;
+    const encryptedData = encrypted.encryptedData;
     // deno-lint-ignore no-explicit-any
     const edata = new Blob([encryptedData as any]);
     const tempId = "reqid-" + crypto.randomUUID();

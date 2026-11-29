@@ -5,7 +5,6 @@ import { MemoryStorage } from "@evex/linejs/storage";
 import { Buffer } from "node:buffer";
 import nacl from "npm:tweetnacl@1.0.3";
 import { createOutgoingMedia } from "../src/outgoing_media.ts";
-import { decryptChunkedVideo } from "../src/media_crypto.ts";
 
 Deno.test("sending a local transparent PNG uploads its original bytes as IMAGE", async () => {
   const directory = await Deno.makeTempDir();
@@ -423,5 +422,11 @@ Deno.test("group video uploads like the LINE app: chunked tag, video/mp4, __ud-h
     assertEquals(f.uploads[1].data.size, 3 * 32);
     const payload = f.payload(f.sends[0]);
     assertEquals(payload.fileName, "clip.mp4");
-    assertEquals(decryptChunkedVideo(main, payload.keyMaterial), f.png);
+    assertEquals(
+      await new BaseClient({ device: "DESKTOPWIN" }).e2ee.decryptByKeyMaterial(
+        main,
+        payload.keyMaterial,
+      ),
+      f.png,
+    );
   }));

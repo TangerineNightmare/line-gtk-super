@@ -10,7 +10,7 @@
     "npm:opusscript@0.1.1": "0.1.1",
     "npm:thrift@0.20.0": "0.20.0",
     "npm:tweetnacl@1.0.3": "1.0.3",
-    "npm:undici@7.29.0": "7.29.0"
+    "npm:undici@7.30.2": "7.30.2"
   },
   "npm": {
     "@noble/ciphers@2.2.0": {
@@ -52,7 +52,7 @@
     "curve25519-js@0.0.4": {
       "integrity": "sha512-axn2UMEnkhyDUPWOwVKBMVIzSQy2ejH2xRGy1wq81dqRwApXfIzfbE3hIX0ZRFBIihf/KDqK158DLwESu4AK1w=="
     },
-    "isomorphic-ws@4.0.1_ws@5.2.7": {
+    "isomorphic-ws@4.0.1_ws@5.2.8": {
       "integrity": "sha512-BhBvN2MBpWTaSHdWRb/bwdZJ1WaehQ2L1KngkCkfLUGF0mAWAT1sQUQacEmQ0jXkFw/czDXPNQSL5u2/Krsz1w==",
       "dependencies": [
         "ws"
@@ -87,11 +87,11 @@
     "undici-types@8.9.0": {
       "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
     },
-    "undici@7.29.0": {
-      "integrity": "sha512-IDxfleLmmbSskfWSUATiN1nfn2rDuvnMOqb5CWR92iIfojA0Ud+ulOAAEQ57LPr9rWmsreUyf5lwyao+7GNNVw=="
+    "undici@7.30.2": {
+      "integrity": "sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA=="
     },
-    "ws@5.2.7": {
-      "integrity": "sha512-Yp1RXz/2h2qC/Gy7d5mqQcpuCWbXiO6FgYw/jTbSvytZF9wD7fh7od+6WzWR/y9EAnXcJjQZpPkYVmj3T2bj+Q==",
+    "ws@5.2.8": {
+      "integrity": "sha512-1uiA1nkfmkDNNEvLlBWhjbjVykN+sgSdYGzxkx/3FZAuoh9HP3SoCLD+nndVScRuaSOsNhtoZTnthunngKkhRQ==",
       "dependencies": [
         "async-limiter"
       ]
@@ -111,7 +111,7 @@
       "npm:opusscript@0.1.1",
       "npm:thrift@0.20.0",
       "npm:tweetnacl@1.0.3",
-      "npm:undici@7.29.0"
+      "npm:undici@7.30.2"
     ]
   }
 }

@@ -40,7 +40,6 @@ import {
 import * as calls from "./calls.ts";
 import { createOutgoingMedia } from "./outgoing_media.ts";
 import { createLinePollService, type PollClient } from "./line_polls.ts";
-import { patchMediaDecryption } from "./media_crypto.ts";
 import { patchGroupKeyRecovery } from "./group_key_recovery.ts";
 import { createMediaCache } from "./media_cache.ts";
 import { createStickerLibrary } from "./sticker_library.ts";
@@ -1030,7 +1029,6 @@ function patchE2eeGuards() {
     async (token) => saveAuth(token, await loadAuthDevice()),
   );
   patchGroupKeyRecovery(client.base);
-  patchMediaDecryption(client.base.e2ee);
   const e2ee = client.base.e2ee as unknown as {
     decryptE2EEMessage: (
       m: Record<string, unknown>,

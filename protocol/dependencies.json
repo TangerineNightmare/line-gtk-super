@@ -7,7 +7,7 @@
     "thrift": "npm:thrift@0.20.0",
     "tweetnacl": "npm:tweetnacl@1.0.3",
     "node-int64": "npm:node-int64@0.4.0",
-    "undici": "npm:undici@7.29.0",
+    "undici": "npm:undici@7.30.2",
     "@noble/ciphers/aes.js": "npm:@noble/ciphers@2.2.0/aes.js",
     "opusscript": "npm:opusscript@0.1.1",
     "@evex/linejs": "./vendor/deps/linejs/client/mod.ts",
@@ -120,6 +120,8 @@
     "@std/assert/unimplemented": "./vendor/deps/std-assert/unimplemented.ts",
     "@std/assert/unreachable": "./vendor/deps/std-assert/unreachable.ts",
     "@evex/loose-types": "./vendor/deps/loose-types/mod.ts",
+    "@evex-dev/linejs-types": "./vendor/deps/linejs-types/line_types.ts",
+    "@evex-dev/linejs-types/thrift": "./vendor/deps/linejs-types/thrift.ts",
     "@linegtk/shop": "./vendor/deps/linejs/base/service/shop/mod.ts"
   }
 }
