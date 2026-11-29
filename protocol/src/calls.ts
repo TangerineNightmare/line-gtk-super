@@ -378,6 +378,7 @@ export async function doCallStart(id: number | string | null, peerMid: string) {
           return;
         }
         if (ev.type === "media_recv") {
+          tapMediaRecv(ev);
           mediaRecvCount++;
           if (mediaRecvCount === 1 || mediaRecvCount % 50 === 0) {
             logTransportDebug({
@@ -611,6 +612,7 @@ async function defaultWatchIncomingAudio(
     localMid,
     timeoutMs: 10_000,
     keepaliveIntervalMs: 10_000,
+    debug: tapMediaRecv,
   });
   try {
     await transport.connect({ route: audio.route });
@@ -808,6 +810,134 @@ export async function doCallDecline(id: number | string | null) {
   ok(id, { declined: true });
 }
 
+/** RTP payload type of LINE call audio (media_configured reports 96). */
+export const LINE_AUDIO_PAYLOAD_TYPE = 96;
+
+/**
+ * Header info for the packet a transport is about to yield, set from its debug
+ * hook. Both transports emit `media_recv` synchronously right before yielding
+ * that packet's payload, so the receive loop reads the matching header.
+ */
+let lastMediaRecv: { payloadType?: number } = {};
+
+export function tapMediaRecv(ev: Record<string, unknown>) {
+  if (ev.type !== "media_recv") return;
+  lastMediaRecv = {
+    payloadType: typeof ev.payloadType === "number"
+      ? ev.payloadType
+      : undefined,
+  };
+}
+
+/**
+ * Whether a received call payload should go to the Opus decoder. LINE sends
+ * data-channel packets (PT 98) on the same stream; decoded as Opus they are
+ * bursts of noise. Without a known payload type, fall back to a size guess.
+ */
+export function classifyCallPayload(
+  bytes: number,
+  payloadType: number | undefined,
+): "audio" | "other" {
+  if (payloadType !== undefined) {
+    return payloadType === LINE_AUDIO_PAYLOAD_TYPE && bytes >= 3
+      ? "audio"
+      : "other";
+  }
+  return bytes >= 10 && bytes <= 1500 ? "audio" : "other";
+}
+
+/**
+ * Playout buffer for received call audio: frames of any length go in, fixed
+ * ticks come out. It waits for `prebuffer` samples before playing, returns
+ * silence and refills on underrun, and drops the oldest audio beyond `max`.
+ */
+export class CallPlayoutBuffer {
+  #frames: Int16Array[] = [];
+  #head = 0;
+  #samples = 0;
+  #playing = false;
+  underruns = 0;
+  overflows = 0;
+
+  constructor(readonly prebuffer: number, readonly max: number) {}
+
+  get buffered(): number {
+    return this.#samples;
+  }
+
+  push(frame: Int16Array) {
+    this.#frames.push(frame);
+    this.#samples += frame.length;
+    while (this.#samples > this.max && this.#frames.length > 1) {
+      this.#samples -= this.#frames[0].length - this.#head;
+      this.#frames.shift();
+      this.#head = 0;
+      this.overflows++;
+    }
+  }
+
+  take(count: number): Int16Array {
+    const out = new Int16Array(count);
+    if (!this.#playing) {
+      if (this.#samples < this.prebuffer) return out;
+      this.#playing = true;
+    }
+    let filled = 0;
+    while (filled < count && this.#frames.length) {
+      const head = this.#frames[0];
+      const n = Math.min(count - filled, head.length - this.#head);
+      out.set(head.subarray(this.#head, this.#head + n), filled);
+      filled += n;
+      this.#head += n;
+      this.#samples -= n;
+      if (this.#head >= head.length) {
+        this.#frames.shift();
+        this.#head = 0;
+      }
+    }
+    if (filled < count) {
+      this.underruns++;
+      this.#playing = false;
+    }
+    return out;
+  }
+}
+
+type CallAudioStats = {
+  audio: number;
+  nonAudio: number;
+  decodeFail: number;
+  badSize: number;
+  sizes: Map<number, number>;
+};
+
+function newCallAudioStats(): CallAudioStats {
+  return {
+    audio: 0,
+    nonAudio: 0,
+    decodeFail: 0,
+    badSize: 0,
+    sizes: new Map(),
+  };
+}
+
+export function summarizeCallAudioStats(
+  stats: CallAudioStats,
+  sampleRate: number,
+) {
+  const frames: Record<string, number> = {};
+  for (const [samples, count] of [...stats.sizes].sort((x, y) => x[0] - y[0])) {
+    frames[`${(samples * 1000) / sampleRate}ms`] = count;
+  }
+  return {
+    audio: stats.audio,
+    nonAudio: stats.nonAudio,
+    decodeFail: stats.decodeFail,
+    badSize: stats.badSize,
+    frames,
+  };
+}
+
 async function startCallAudioIO(
   transport: {
     send: (
@@ -910,8 +1040,6 @@ async function startCallAudioIO(
   let spkWriter = speaker.stdin.getWriter();
   let pending = new Uint8Array(0);
   let lastMicAt = Date.now();
-  let opusFailLog = 0;
-  let opusFailCount = 0;
   // Wall-clock pacing like the official example (await sleep(frameMs)).
   // ffmpeg/Pulse often delivers buffered bursts; flooding RTP makes mobile hang up.
   let nextSendAt = performance.now();
@@ -1023,9 +1151,72 @@ async function startCallAudioIO(
     } catch { /* ignore */ }
   })();
 
-  // LINE → Opus → Speaker (pace to 20 ms — unpaced bursts sound like static)
+  // LINE → Opus → playout buffer → speaker.
+  // Phones send 20–60 ms Opus frames with network jitter. Decoded PCM goes into
+  // a small playout buffer, and a paced writer feeds Pulse 20 ms at a time,
+  // playing silence on underrun instead of stalling or bursting.
+  const prebufferSamples = frameSamples * 4; // 80 ms
+  const maxBufferSamples = frameSamples * 15; // 300 ms
+  const maxFrameSamples = (SAMPLE_RATE * 120) / 1000;
+  const playout = new CallPlayoutBuffer(prebufferSamples, maxBufferSamples);
+  const stats = newCallAudioStats();
+  let statsAt = performance.now();
+
+  function logAudioStats() {
+    const now = performance.now();
+    if (now - statsAt < 5000) return;
+    statsAt = now;
+    console.error("[call audio]", {
+      ...summarizeCallAudioStats(stats, SAMPLE_RATE),
+      underrun: playout.underruns,
+      overflow: playout.overflows,
+      bufferedMs: Math.round((playout.buffered * 1000) / SAMPLE_RATE),
+    });
+    Object.assign(stats, newCallAudioStats());
+    playout.underruns = 0;
+    playout.overflows = 0;
+  }
+
+  async function writeSpeaker(bytes: Uint8Array) {
+    try {
+      await spkWriter.write(bytes);
+    } catch (e) {
+      if (stopped) return;
+      console.error("[call speaker] pulse write failed — restarting", e);
+      try {
+        speaker.kill("SIGTERM");
+      } catch { /* ignore */ }
+      await sleepMs(150);
+      if (stopped) return;
+      speaker = spawnSpeaker();
+      spkWriter = speaker.stdin.getWriter();
+      await spkWriter.write(bytes).catch(() => {});
+    }
+  }
+
+  // Paced writer. A little silence up front gives Pulse slack for timer jitter.
   (async () => {
-    let nextPlayAt = performance.now();
+    for (let i = 0; i < 3 && !stopped; i++) {
+      await writeSpeaker(new Uint8Array(bytesPerFrame));
+    }
+    let next = performance.now();
+    while (!stopped) {
+      const wait = next - performance.now();
+      if (wait > 1) await sleepMs(wait);
+      next += frameMs;
+      // After a long stall (suspend, GC), resync instead of bursting.
+      if (performance.now() - next > 200) next = performance.now();
+      let pcm = playout.take(frameSamples);
+      if (callAudioCtl.deafened) pcm = new Int16Array(frameSamples);
+      const gained = applyPcmGain(pcm, callAudioCtl.spkGain);
+      await writeSpeaker(
+        new Uint8Array(gained.buffer, gained.byteOffset, gained.byteLength),
+      );
+      logAudioStats();
+    }
+  })();
+
+  (async () => {
     try {
       for await (const payload of transport.receive()) {
         if (stopped) break;
@@ -1033,55 +1224,27 @@ async function startCallAudioIO(
           const raw = payload instanceof Uint8Array
             ? payload
             : new Uint8Array(payload as ArrayBuffer);
-          // Tiny / non-Opus control payloads decode to noise — skip.
-          if (raw.length < 10 || raw.length > 400) continue;
+          const kind = classifyCallPayload(
+            raw.length,
+            lastMediaRecv.payloadType,
+          );
+          if (kind !== "audio") {
+            stats.nonAudio++;
+            continue;
+          }
           const frame = tryDecodeOpus(raw);
           if (!frame) {
-            opusFailCount++;
-            const now = Date.now();
-            if (now - opusFailLog > 2500) {
-              console.error("[call speaker] opus skip", {
-                bytes: raw.length,
-                head: raw[0],
-                suppressed: Math.max(0, opusFailCount - 1),
-              });
-              opusFailLog = now;
-              opusFailCount = 0;
-            }
+            stats.decodeFail++;
             continue;
           }
-          if (callAudioCtl.deafened) continue;
-          // Drop wildly wrong frame sizes (corrupt decode → random noise).
-          if (
-            frame.samples.length < frameSamples / 2 ||
-            frame.samples.length > frameSamples * 2
-          ) {
+          const n = frame.samples.length;
+          if (n < SAMPLE_RATE / 400 || n > maxFrameSamples) {
+            stats.badSize++;
             continue;
           }
-          const now = performance.now();
-          const wait = nextPlayAt - now;
-          if (wait > 1) await sleepMs(wait);
-          nextPlayAt = Math.max(performance.now(), nextPlayAt) + frameMs;
-          const gained = applyPcmGain(frame.samples, callAudioCtl.spkGain);
-          const bytes = new Uint8Array(
-            gained.buffer,
-            gained.byteOffset,
-            gained.byteLength,
-          );
-          try {
-            await spkWriter.write(bytes);
-          } catch (e) {
-            if (stopped) break;
-            console.error("[call speaker] pulse write failed — restarting", e);
-            try {
-              speaker.kill("SIGTERM");
-            } catch { /* ignore */ }
-            await sleepMs(150);
-            if (stopped) break;
-            speaker = spawnSpeaker();
-            spkWriter = speaker.stdin.getWriter();
-            await spkWriter.write(bytes).catch(() => {});
-          }
+          stats.audio++;
+          stats.sizes.set(n, (stats.sizes.get(n) ?? 0) + 1);
+          playout.push(new Int16Array(frame.samples));
         } catch (e) {
           if (!stopped) console.error("[call speaker frame]", e);
         }

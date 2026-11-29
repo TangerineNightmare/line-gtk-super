@@ -1,6 +1,8 @@
 import { assertEquals } from "@std/assert";
 import type { IncomingAudioCall, PlanetEndReason } from "@evex/linejs/call";
 import {
+  CallPlayoutBuffer,
+  classifyCallPayload,
   configureCallRuntime,
   handleCallCancel,
   handleCallMessage,
@@ -8,6 +10,7 @@ import {
   normalizeCancelCall,
   normalizeIncomingCall,
   resetIncomingCall,
+  summarizeCallAudioStats,
 } from "../src/calls.ts";
 
 const PEER_MID = "ubdd716f5b629aebc43caa2edd7505591";
@@ -358,4 +361,56 @@ Deno.test("VERIFY拒否や通話履歴メッセージ・タイムアウトでも
     },
   });
   resetIncomingCall();
+});
+
+Deno.test("call audio skips data-channel packets and keeps audio", () => {
+  assertEquals(classifyCallPayload(10, 98), "other");
+  assertEquals(classifyCallPayload(48, 98), "other");
+  assertEquals(classifyCallPayload(48, 96), "audio");
+  // Short Opus packets (DTX) are audio when the payload type says so.
+  assertEquals(classifyCallPayload(3, 96), "audio");
+  assertEquals(classifyCallPayload(2, 96), "other");
+  // Unknown payload type: the old size guess.
+  assertEquals(classifyCallPayload(9, undefined), "other");
+  assertEquals(classifyCallPayload(170, undefined), "audio");
+});
+
+Deno.test("call playout buffer turns 60 ms frames into steady 20 ms ticks", () => {
+  const tick = 960;
+  const buffer = new CallPlayoutBuffer(tick * 4, tick * 15);
+  const frame = (value: number) => new Int16Array(2880).fill(value);
+  // Nothing plays until 80 ms are buffered.
+  buffer.push(frame(1));
+  assertEquals(buffer.take(tick).every((v) => v === 0), true);
+  buffer.push(frame(2));
+  // 120 ms buffered: six ticks of real audio, in order, across frame edges.
+  const ticks = Array.from({ length: 6 }, () => buffer.take(tick));
+  assertEquals(ticks.map((t) => t[0]), [1, 1, 1, 2, 2, 2]);
+  assertEquals(ticks.every((t) => t.every((v) => v === t[0])), true);
+  assertEquals(buffer.underruns, 0);
+  // Empty: silence, one underrun, then wait for the prebuffer again.
+  assertEquals(buffer.take(tick).every((v) => v === 0), true);
+  assertEquals(buffer.underruns, 1);
+  buffer.push(frame(3));
+  assertEquals(buffer.take(tick).every((v) => v === 0), true);
+});
+
+Deno.test("call playout buffer drops the oldest audio past its limit", () => {
+  const buffer = new CallPlayoutBuffer(960, 960 * 5);
+  for (let i = 1; i <= 4; i++) buffer.push(new Int16Array(2880).fill(i));
+  assertEquals(buffer.overflows, 3);
+  assertEquals(buffer.buffered, 2880);
+  assertEquals(buffer.take(960)[0], 4);
+});
+
+Deno.test("call audio stats report frame sizes in milliseconds", () => {
+  const summary = summarizeCallAudioStats({
+    audio: 3,
+    nonAudio: 1,
+    decodeFail: 0,
+    badSize: 0,
+    sizes: new Map([[2880, 2], [960, 1]]),
+  }, 48_000);
+  assertEquals(summary.frames, { "20ms": 1, "60ms": 2 });
+  assertEquals(summary.nonAudio, 1);
 });
