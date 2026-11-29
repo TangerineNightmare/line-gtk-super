@@ -26,6 +26,7 @@ At the time of the fork, upstream had these open pull requests, all based on ups
 | Load link previews on click only | #12 fetched YouTube/TikTok/X previews as soon as a message was displayed |
 | Update tests and formatting for English default and trace module | Tests follow the changes above |
 | Translate messages through a LibreTranslate-compatible server | See [translation.md](translation.md) |
+| Send E2EE videos the way the LINE app does | The LINE app rejected videos sent from Line-GTK (linejs #291); ports linejs 3.6.12's video upload fixes |
 
 ## LINE gateway note
 
@@ -40,7 +41,8 @@ LINE fixes it. Letter Sealing message encryption is independent of this setting.
 - `cargo clippy --all-targets --all-features -- -D warnings`: clean.
 - Rust tests: 190 passed. Display fixtures and the live translation test are ignored by default.
 - `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 385 passed.
-  #12 reports 390, and the difference is the 5 removed food-poll tests.
+  #12 reports 390, and the difference is the 5 removed food-poll tests. The video
+  fix adds 2 more (387).
 - The Ubuntu 24.04 tarball starts in a clean `ubuntu:24.04` container that has only the
   runtime packages from `packaging/ubuntu/INSTALL.md` installed.
 - Used day to day on Ubuntu 24.04 for QR login, chat, and translation through LTEngine.

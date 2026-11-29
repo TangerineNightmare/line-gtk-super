@@ -32,6 +32,10 @@ Unofficial native LINE client for Linux, with a GTK4/Libadwaita interface and a 
   hard-coded address and Google Maps/Places calls.
 - **Opt-in, redacted HTTP trace** (`LINE_GTK_TRACE_HTTP=1`) for debugging login problems.
   Toast messages are markup-escaped and copied to the log.
+- **E2EE videos play in the official LINE app.** Videos are tagged per 128 KiB chunk,
+  stored as `video/mp4` and sent with a `__ud-hash` object, as linejs 3.6.12 does
+  ([linejs #291](https://github.com/evex-dev/linejs/issues/291)). Before this the
+  phone showed the thumbnail and said the video was no longer available.
 - **Podman build for Ubuntu 24.04** producing a self-contained tarball:
   [packaging/ubuntu](packaging/ubuntu/INSTALL.md).
 
