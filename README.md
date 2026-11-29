@@ -33,9 +33,30 @@ Unofficial native LINE client for Linux, with a GTK4/Libadwaita interface and a 
 - **Opt-in, redacted HTTP trace** (`LINE_GTK_TRACE_HTTP=1`) for debugging login problems.
   Toast messages are markup-escaped and copied to the log.
 - **E2EE videos play in the official LINE app.** Videos are tagged per 128 KiB chunk,
-  stored as `video/mp4` and sent with a `__ud-hash` object, as linejs 3.6.12 does
+  stored as `video/mp4` and sent with a `__ud-hash` object
   ([linejs #291](https://github.com/evex-dev/linejs/issues/291)). Before this the
   phone showed the thumbnail and said the video was no longer available.
+- **Vendored linejs updated to 3.6.12.**
+- **Changes ported from other forks** (details in [docs/fork-notes.md](docs/fork-notes.md#ported-from-other-forks)):
+  - Scheduled messages: the clock button beside Send schedules a message for a set
+    time and lists pending schedules to edit or cancel. Sent from this PC, never late
+    or twice.
+  - Received locations show as a card with an "Open in Google Maps" link (click only).
+  - Bot and official-account Flex cards are laid out natively.
+  - Calls: the ringing window closes when the call is answered or ended on another
+    device; the call window shows the caller's photo; caller and call type are right
+    for video and group calls. Settings has an opt-in microphone test.
+  - Message menu: **Copy links**, and **Save as…** / **Show in folder** for photos
+    and videos. Staged photos open in a view-only viewer.
+  - Settings → Chat → **Send key**: Enter (default) or Ctrl+Enter.
+  - Page Up / Page Down page through a chat, End jumps to the newest message, and a
+    "Back to latest messages" button appears when scrolled up.
+  - Reliability: the sidecar exits with the window, session and key files are written
+    atomically, sessions survive about a minute of network loss, refreshed tokens are
+    saved, a device-type mismatch is repaired on restore, QR login waits 11 minutes,
+    downloads and sidecar frames are size- and time-bounded, a failed refresh keeps the
+    chat list on screen, long file names are shortened, and emoji messages no longer
+    make the history jump.
 - **Podman build for Ubuntu 24.04** producing a self-contained tarball:
   [packaging/ubuntu](packaging/ubuntu/INSTALL.md).
 
