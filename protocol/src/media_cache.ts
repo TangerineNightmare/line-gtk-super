@@ -1,6 +1,7 @@
 import type { Client } from "@evex/linejs";
 import { join } from "@std/path";
 import { profileUrl } from "./contacts.ts";
+import { boundedDownload, IMAGE_MAX_BYTES } from "./safe_download.ts";
 
 export type MediaCacheRuntime = {
   getClient: () => Client | null;
@@ -105,16 +106,16 @@ export function createMediaCache(runtime: MediaCacheRuntime) {
     const hit = await existingImage(dest);
     if (hit) return hit;
     try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const ctype = (res.headers.get("content-type") || "").toLowerCase();
+      const download = await boundedDownload(url, IMAGE_MAX_BYTES);
+      if (!download) return null;
+      const ctype = (download.response.headers.get("content-type") || "")
+        .toLowerCase();
       if (
         ctype && !ctype.includes("image") && !ctype.includes("octet-stream")
       ) {
         return null;
       }
-      const buf = new Uint8Array(await res.arrayBuffer());
-      return await writeImageFile(dest, buf);
+      return await writeImageFile(dest, download.bytes);
     } catch (e) {
       console.error("[cacheUrl]", e);
       return null;
