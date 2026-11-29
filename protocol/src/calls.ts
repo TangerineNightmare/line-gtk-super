@@ -903,6 +903,27 @@ export class CallPlayoutBuffer {
   }
 }
 
+/** Opus TOC byte (RFC 6716 §3.1): mode, frame duration and frame-count code. */
+export function describeOpusToc(toc: number) {
+  const config = toc >> 3;
+  const mode = config < 12 ? "silk" : config < 16 ? "hybrid" : "celt";
+  const silkMs = [10, 20, 40, 60];
+  const hybridMs = [10, 20];
+  const celtMs = [2.5, 5, 10, 20];
+  const frameMs = mode === "silk"
+    ? silkMs[config % 4]
+    : mode === "hybrid"
+    ? hybridMs[config % 2]
+    : celtMs[config % 4];
+  return `${mode}/${frameMs}ms/c${toc & 3}${toc & 4 ? "/st" : ""}`;
+}
+
+function hexHead(bytes: Uint8Array, count: number): string {
+  return [...bytes.subarray(0, count)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join(" ");
+}
+
 type CallAudioStats = {
   audio: number;
   nonAudio: number;
@@ -1079,22 +1100,43 @@ async function startCallAudioIO(
 
   function tryDecodeOpus(raw: Uint8Array) {
     if (raw.length < 3) return null;
-    const candidates: Uint8Array[] = [];
+    const offsets: number[] = [];
     // LINE PLANET 1:1 wrapper is usually one prefix byte (0x00).
-    if (raw.length > 1 && (raw[0] === 0x00 || raw[0] === 0x10)) {
-      candidates.push(raw.subarray(1));
-    }
-    candidates.push(raw);
-    for (const packet of candidates) {
+    if (raw.length > 1 && (raw[0] === 0x00 || raw[0] === 0x10)) offsets.push(1);
+    offsets.push(0);
+    for (const offset of offsets) {
+      const packet = raw.subarray(offset);
       if (packet.length < 2) continue;
       try {
         const frame = decoder.decode(packet);
-        if (frame?.samples?.length) return frame;
+        if (frame?.samples?.length) return { frame, offset };
       } catch {
         /* try next shape */
       }
     }
     return null;
+  }
+
+  // Diagnostics: header bytes and how the TOC reads at each offset.
+  let shapeLogged = 0;
+  function logAudioShape(
+    raw: Uint8Array,
+    decoded: { frame: { samples: Int16Array }; offset: number } | null,
+  ) {
+    shapeLogged++;
+    if (shapeLogged > 40 && shapeLogged % 50 !== 0) return;
+    console.error("[call audio shape]", {
+      n: shapeLogged,
+      len: raw.length,
+      head: hexHead(raw, 12),
+      toc: [0, 1, 2, 3].map((o) =>
+        o < raw.length ? describeOpusToc(raw[o]) : "-"
+      ),
+      decodedOffset: decoded?.offset,
+      decodedMs: decoded
+        ? (decoded.frame.samples.length * 1000) / SAMPLE_RATE
+        : undefined,
+    });
   }
 
   // Keep RTP alive even if Pulse mic hiccups — peer hangs up if media stops.
@@ -1232,7 +1274,9 @@ async function startCallAudioIO(
             stats.nonAudio++;
             continue;
           }
-          const frame = tryDecodeOpus(raw);
+          const decoded = tryDecodeOpus(raw);
+          logAudioShape(raw, decoded);
+          const frame = decoded?.frame;
           if (!frame) {
             stats.decodeFail++;
             continue;

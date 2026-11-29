@@ -4,6 +4,7 @@ import {
   CallPlayoutBuffer,
   classifyCallPayload,
   configureCallRuntime,
+  describeOpusToc,
   handleCallCancel,
   handleCallMessage,
   handleIncomingCall,
@@ -413,4 +414,12 @@ Deno.test("call audio stats report frame sizes in milliseconds", () => {
   }, 48_000);
   assertEquals(summary.frames, { "20ms": 1, "60ms": 2 });
   assertEquals(summary.nonAudio, 1);
+});
+
+Deno.test("Opus TOC bytes describe mode, frame length and packing", () => {
+  assertEquals(describeOpusToc(0x18), "silk/60ms/c0");
+  assertEquals(describeOpusToc(0x1b), "silk/60ms/c3");
+  assertEquals(describeOpusToc(0x78), "hybrid/20ms/c0");
+  assertEquals(describeOpusToc(0xfc), "celt/20ms/c0/st");
+  assertEquals(describeOpusToc(0x00), "silk/10ms/c0");
 });
