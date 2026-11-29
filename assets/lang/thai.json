@@ -767,5 +767,9 @@
   "mic_test_stop": "หยุด",
   "mic_test_stop_play": "หยุดเล่น",
   "mic_test_subtitle": "พูดเพื่อดูระดับเสียงและอัดฟังเสียงตัวเอง",
-  "mic_test_title": "ตรวจสอบเสียงพูด (ทดสอบไมค์)"
+  "mic_test_title": "ตรวจสอบเสียงพูด (ทดสอบไมค์)",
+  "send_key": "ปุ่มส่งข้อความ",
+  "send_key_subtitle": "มีผลทันทีและจดจำหลังเปิดแอปใหม่",
+  "send_key_enter": "Enter เพื่อส่ง (Shift+Enter เพื่อขึ้นบรรทัดใหม่)",
+  "send_key_ctrl_enter": "Ctrl+Enter เพื่อส่ง (Enter เพื่อขึ้นบรรทัดใหม่)"
 }

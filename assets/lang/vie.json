@@ -840,5 +840,9 @@
   "mic_test_stop": "Dừng",
   "mic_test_stop_play": "Dừng phát",
   "mic_test_subtitle": "Nói để xem mức âm đầu vào và nghe lại giọng của bạn",
-  "mic_test_title": "Kiểm tra giọng nói và micro"
+  "mic_test_title": "Kiểm tra giọng nói và micro",
+  "send_key": "Phím gửi",
+  "send_key_subtitle": "Áp dụng ngay và được ghi nhớ sau khi khởi động lại",
+  "send_key_enter": "Enter để gửi (Shift+Enter để xuống dòng)",
+  "send_key_ctrl_enter": "Ctrl+Enter để gửi (Enter để xuống dòng)"
 }

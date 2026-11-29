@@ -34,21 +34,36 @@ impl ComposerExt for gtk::TextView {
     }
 }
 
+/// Enter (or Ctrl+Enter when `send_on_enter` is off) with no other modifier.
+/// Caps Lock and Num Lock do not count as modifiers.
+fn is_send_key(key: gdk::Key, modifiers: gdk::ModifierType, send_on_enter: bool) -> bool {
+    use gdk::ModifierType as Mods;
+    if !matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) {
+        return false;
+    }
+    let held = modifiers
+        & (Mods::CONTROL_MASK
+            | Mods::SHIFT_MASK
+            | Mods::ALT_MASK
+            | Mods::SUPER_MASK
+            | Mods::HYPER_MASK
+            | Mods::META_MASK);
+    if send_on_enter {
+        held.is_empty()
+    } else {
+        held == Mods::CONTROL_MASK
+    }
+}
+
 pub(super) fn wire_send(
     view: &gtk::TextView,
+    send_on_enter: impl Fn() -> bool + 'static,
     send: impl Fn() + 'static,
 ) -> gtk::EventControllerKey {
     let keys = gtk::EventControllerKey::new();
     let weak = view.downgrade();
     keys.connect_key_pressed(move |controller, key, _, modifiers| {
-        if !matches!(key, gdk::Key::Return | gdk::Key::KP_Enter)
-            || modifiers.intersects(
-                gdk::ModifierType::SHIFT_MASK
-                    | gdk::ModifierType::CONTROL_MASK
-                    | gdk::ModifierType::ALT_MASK
-                    | gdk::ModifierType::SUPER_MASK,
-            )
-        {
+        if !is_send_key(key, modifiers, send_on_enter()) {
             return glib::Propagation::Proceed;
         }
         // Let the input method commit a composition without sending the message.
@@ -72,13 +87,33 @@ mod tests {
     use std::rc::Rc;
 
     #[test]
+    fn only_the_selected_enter_combination_sends() {
+        use gdk::ModifierType as Mods;
+        for key in [gdk::Key::Return, gdk::Key::KP_Enter] {
+            for lock in [Mods::empty(), Mods::LOCK_MASK] {
+                assert!(is_send_key(key, lock, true));
+                assert!(!is_send_key(key, lock | Mods::SHIFT_MASK, true));
+                assert!(!is_send_key(key, lock | Mods::CONTROL_MASK, true));
+                assert!(is_send_key(key, lock | Mods::CONTROL_MASK, false));
+                assert!(!is_send_key(key, lock, false));
+                assert!(!is_send_key(
+                    key,
+                    lock | Mods::CONTROL_MASK | Mods::SHIFT_MASK,
+                    false
+                ));
+            }
+        }
+        assert!(!is_send_key(gdk::Key::a, Mods::empty(), true));
+    }
+
+    #[test]
     #[ignore = "requires a GTK display; run with --ignored --test-threads=1"]
     fn multiline_composer_preserves_text_and_only_sends_on_enter() {
         gtk::init().unwrap();
         let view = gtk::TextView::new();
         let sent = Rc::new(Cell::new(0));
         let count = sent.clone();
-        let keys = wire_send(&view, move || count.set(count.get() + 1));
+        let keys = wire_send(&view, || true, move || count.set(count.get() + 1));
         for key in [gdk::Key::Return, gdk::Key::KP_Enter] {
             let handled = keys.emit_by_name::<bool>(
                 "key-pressed",

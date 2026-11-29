@@ -840,5 +840,9 @@
   "mic_test_stop": "停止",
   "mic_test_stop_play": "再生を停止",
   "mic_test_subtitle": "話して入力レベルを確認し、自分の声を再生します",
-  "mic_test_title": "声とマイクの確認"
+  "mic_test_title": "声とマイクの確認",
+  "send_key": "送信キー",
+  "send_key_subtitle": "変更はすぐ反映され、次回起動時も維持します",
+  "send_key_enter": "Enterで送信（Shift＋Enterで改行）",
+  "send_key_ctrl_enter": "Ctrl＋Enterで送信（Enterで改行）"
 }

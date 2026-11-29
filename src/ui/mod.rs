@@ -1491,7 +1491,12 @@ fn wire_drop_attachments(state: &AppState) {
 
 fn wire_actions(state: &AppState) {
     let s = state.clone();
-    composer::wire_send(&state.composer, move || send_current(&s));
+    let config = state.config.clone();
+    composer::wire_send(
+        &state.composer,
+        move || config.borrow().send_on_enter,
+        move || send_current(&s),
+    );
 
     let s = state.clone();
     state.send_btn.connect_clicked(move |_| send_current(&s));

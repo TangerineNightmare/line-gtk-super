@@ -545,6 +545,25 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     }
     chat_grp.add(&mark_row);
 
+    let send_key = libadwaita::ComboRow::builder()
+        .title(i18n::t("send_key"))
+        .subtitle(i18n::t("send_key_subtitle"))
+        .model(&gtk::StringList::new(&[
+            &i18n::t("send_key_enter"),
+            &i18n::t("send_key_ctrl_enter"),
+        ]))
+        .selected(u32::from(!deps.config.borrow().send_on_enter))
+        .build();
+    {
+        let cfg = deps.config.clone();
+        let data_dir = deps.data_dir.clone();
+        send_key.connect_selected_notify(move |row| {
+            cfg.borrow_mut().send_on_enter = row.selected() == 0;
+            cfg.borrow().save(&data_dir);
+        });
+    }
+    chat_grp.add(&send_key);
+
     let audio_grp = libadwaita::PreferencesGroup::builder()
         .title(i18n::t("settings_audio"))
         .description(i18n::t("settings_audio_desc"))

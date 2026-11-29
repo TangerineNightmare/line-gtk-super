@@ -840,5 +840,9 @@
   "mic_test_stop": "Stop",
   "mic_test_stop_play": "Stop playback",
   "mic_test_subtitle": "Speak to check input level and play back your voice",
-  "mic_test_title": "Voice & microphone check"
+  "mic_test_title": "Voice & microphone check",
+  "send_key": "Send key",
+  "send_key_subtitle": "Applies immediately and is remembered after restart",
+  "send_key_enter": "Enter to send (Shift+Enter for a new line)",
+  "send_key_ctrl_enter": "Ctrl+Enter to send (Enter for a new line)"
 }

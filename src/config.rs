@@ -54,6 +54,9 @@ pub struct AppConfig {
     pub font_family: String,
     /// UI motion: page crossfades, message enter, hover easing. Off = instant.
     pub animations: bool,
+    /// true: Enter sends and Shift+Enter adds a line (the default).
+    /// false: Ctrl+Enter sends and Enter adds a line.
+    pub send_on_enter: bool,
     /// Cache retention: smart | day | week | month | forever
     pub cache_retention: String,
     /// Messages kept per chat on disk; 0 = unlimited.
@@ -137,6 +140,7 @@ impl Default for AppConfig {
             font_scale: 1.0,
             font_family: default_font_family("en").into(),
             animations: true,
+            send_on_enter: true,
             cache_retention: "smart".into(),
             message_cache_limit: DEFAULT_MESSAGE_CACHE_LIMIT,
             notifications: true,
@@ -603,6 +607,16 @@ pub fn ensure_private_dir(path: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn send_key_defaults_to_enter_for_old_settings() {
+        use super::AppConfig;
+        let config: AppConfig = serde_json::from_str(r#"{"language":"ja"}"#).unwrap();
+        assert!(config.send_on_enter);
+        assert!(AppConfig::default().send_on_enter);
+        let config: AppConfig = serde_json::from_str(r#"{"send_on_enter":false}"#).unwrap();
+        assert!(!config.send_on_enter);
+    }
+
     #[test]
     fn last_read_positions_persist_per_account_and_only_advance() {
         let dir =
