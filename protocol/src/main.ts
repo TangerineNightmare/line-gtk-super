@@ -62,6 +62,7 @@ import {
 import {
   createLineFetch,
   failureKind,
+  persistRefreshedTokens,
   restoreWithRetry,
 } from "./connection.ts";
 import { createMessageView } from "./message_view.ts";
@@ -1008,6 +1009,12 @@ function patchE2eeGuards() {
   if (guardedClients.has(client)) return;
   guardedClients.add(client);
   const current = client;
+  // Every activated client passes through here (login, restore, reconnect).
+  persistRefreshedTokens(
+    current,
+    () => client === current && !authDead,
+    async (token) => saveAuth(token, await loadAuthDevice()),
+  );
   patchGroupKeyRecovery(client.base);
   patchMediaDecryption(client.base.e2ee);
   const e2ee = client.base.e2ee as unknown as {

@@ -3,6 +3,9 @@ import {
   createLineFetch,
   failureKind,
   legyEncrypted,
+  persistRefreshedTokens,
+  resetLegyGatewayForTests,
+  RESTORE_BACKOFF_MS,
   restoreWithRetry,
 } from "../src/connection.ts";
 
@@ -52,7 +55,32 @@ Deno.test("session restore retries transient failures with bounded backoff", asy
       () => Promise.resolve(),
     )
   );
-  assertEquals(calls, 4);
+  assertEquals(calls, RESTORE_BACKOFF_MS.length + 1);
+});
+
+Deno.test("refreshed tokens are saved once while the client is active", async () => {
+  const listeners: ((token: string) => void)[] = [];
+  const client = {
+    base: {
+      authToken: "old",
+      on: (_event: "update:authtoken", listener: (token: string) => void) =>
+        listeners.push(listener),
+    },
+  };
+  let active = true;
+  const saved: string[] = [];
+  persistRefreshedTokens(client, () => active, (token) => {
+    saved.push(token);
+    return Promise.resolve();
+  });
+  for (const token of ["old", "new", "new", " ", "newer"]) {
+    listeners[0](token);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  active = false;
+  listeners[0]("after-logout");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(saved, ["new", "newer"]);
 });
 
 Deno.test("auth and protocol errors are never retried", async () => {
@@ -170,4 +198,42 @@ Deno.test("LEGY transport defaults to plain and parses explicit modes", () => {
   assertEquals(legyEncrypted("true"), true);
   assertEquals(legyEncrypted("false"), false);
   assertEquals(legyEncrypted("yes"), false);
+});
+
+Deno.test("an encrypted gateway outage switches this run to plain LEGY", async () => {
+  resetLegyGatewayForTests();
+  try {
+    assertEquals(legyEncrypted("auto"), "auto");
+    const outage = createLineFetch(1000, () =>
+      Promise.resolve(
+        new Response(null, { status: 404, headers: { server: "legy" } }),
+      ));
+    const error = await assertRejects(() =>
+      outage(new Request("https://gf.line.naver.jp/enc", { method: "POST" }))
+    );
+    assertEquals(failureKind(error), "server");
+    assertEquals(legyEncrypted("auto"), false);
+    assertEquals(legyEncrypted("true"), false);
+  } finally {
+    resetLegyGatewayForTests();
+  }
+});
+
+Deno.test("other 404s do not count as a gateway outage", async () => {
+  resetLegyGatewayForTests();
+  const fetcher = createLineFetch(1000, () =>
+    Promise.resolve(
+      new Response("missing", { status: 404, headers: { server: "legy" } }),
+    ));
+  await assertRejects(() =>
+    fetcher(new Request("https://gf.line.naver.jp/enc", { method: "POST" }))
+  );
+  const plain = createLineFetch(
+    1000,
+    () => Promise.resolve(new Response(null, { status: 404 })),
+  );
+  await assertRejects(() =>
+    plain(new Request("https://legy.line-apps.com/S4", { method: "POST" }))
+  );
+  assertEquals(legyEncrypted("auto"), "auto");
 });
