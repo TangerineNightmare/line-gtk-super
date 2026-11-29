@@ -44,7 +44,9 @@ export async function atomicWriteTextFile(
         : contents;
       let written = 0;
       while (written < bytes.length) {
-        written += await file.write(bytes.subarray(written));
+        const count = await file.write(bytes.subarray(written));
+        if (count === 0) throw new Error("storage_write_stalled");
+        written += count;
       }
       await file.sync();
     } finally {

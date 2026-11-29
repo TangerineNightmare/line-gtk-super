@@ -1,13 +1,9 @@
-import { dirname, join } from "@std/path";
+import { join } from "@std/path";
 import type { loginWithAuthToken } from "@evex/linejs";
 import { loginWithTokenKeys } from "./key_login.ts";
-import { FileStorage } from "@evex/linejs/storage";
+import { openProtocolStorage } from "./protocol_storage.ts";
 import { createLineFetch } from "./connection.ts";
-import {
-  ensurePrivateDir,
-  readPrivateTextFile,
-  writePrivateTextFile,
-} from "./storage.ts";
+import { readPrivateTextFile, writePrivateTextFile } from "./storage.ts";
 
 export type LineDevice = "ANDROID" | "ANDROIDSECONDARY" | "DESKTOPWIN";
 
@@ -19,8 +15,7 @@ export function loginInit(device: LineDevice, androidVersion: string) {
 }
 
 export async function createAuthStorage(path: string) {
-  await ensurePrivateDir(dirname(path));
-  const storage = new FileStorage(path);
+  const storage = await openProtocolStorage(path);
   if (Deno.build.os !== "windows") await Deno.chmod(path, 0o600);
   return storage;
 }
