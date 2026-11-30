@@ -294,10 +294,10 @@ export async function doCallStart(id: number | string | null, peerMid: string) {
 
   try {
     callLog("import PlanetTransport…");
-    const {
-      PlanetTransport,
-      opusCodecFactory,
-    } = await import("../vendor/linejs-call/entry.ts");
+    // Upstream transport: answers the peer's CONN_REQ with a reply header,
+    // without which the callee never gets our audio and times out.
+    const { PlanetTransport } = await import("@evex/linejs/call");
+    const { opusCodecFactory } = await import("../vendor/linejs-call/entry.ts");
     callLog("import ok");
 
     callLog("acquireRoute…", {
@@ -525,7 +525,7 @@ async function cancelRouteRing(
 ) {
   void peerMid;
   try {
-    const { PlanetTransport } = await import("../vendor/linejs-call/entry.ts");
+    const { PlanetTransport } = await import("@evex/linejs/call");
     const transport = new PlanetTransport({
       localMid,
       timeoutMs: 8_000,
@@ -1025,6 +1025,8 @@ async function startCallAudioIO(
         "error",
         "-f",
         "pulse",
+        "-fragment_size",
+        String(bytesPerFrame),
         "-i",
         micDev,
         "-ac",
@@ -1055,6 +1057,9 @@ async function startCallAudioIO(
         "pipe:0",
         "-f",
         "pulse",
+        // Pulse's default buffer adds up to ~2 s of playout delay.
+        "-buffer_duration",
+        "100",
         spkDev,
       ],
       stdin: "piped",
