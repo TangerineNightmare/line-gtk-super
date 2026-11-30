@@ -125,8 +125,9 @@ def restore(archives, *, offline=False, locked=False):
                 key = config["name"] + ("" if export == "." else export[1:])
                 imports[key] = f"./vendor/deps/{target}/{value.removeprefix('./')}"
         # linejs 3.6 imports its types under the npm package name.
-        imports["@evex-dev/linejs-types"] = imports["@evex/linejs-types"]
-        imports["@evex-dev/linejs-types/thrift"] = imports["@evex/linejs-types/thrift"]
+        for alias in ("@evex/linejs-types", "@evex/linejs-types/thrift"):
+            if alias in imports:
+                imports[alias.replace("@evex/", "@evex-dev/", 1)] = imports[alias]
         imports["@linegtk/shop"] = "./vendor/deps/linejs/base/service/shop/mod.ts"
         import_map = ROOT / "protocol/dependencies.json"
         import_bytes = (json.dumps({"imports": imports}, indent=2, ensure_ascii=False) + "\n").encode()
