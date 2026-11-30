@@ -1130,16 +1130,20 @@ async function startCallAudioIO(
     return decodePlanetAudio(raw, (packet) => decoder.decode(packet));
   }
 
-  // Diagnostics: header bytes and how the TOC reads at each offset.
-  let shapeLogged = 0;
+  // Diagnostics: first few packets, then only the first decode failures.
+  let shapeSeen = 0;
+  let shapeFailLogged = 0;
   function logAudioShape(
     raw: Uint8Array,
     decoded: { frame: { samples: Int16Array }; offset: number } | null,
   ) {
-    shapeLogged++;
-    if (shapeLogged > 10 && shapeLogged % 500 !== 0) return;
+    shapeSeen++;
+    if (shapeSeen > 3) {
+      if (decoded || shapeFailLogged >= 10) return;
+      shapeFailLogged++;
+    }
     console.error("[call audio shape]", {
-      n: shapeLogged,
+      n: shapeSeen,
       len: raw.length,
       head: hexHead(raw, 12),
       toc: [0, 1, 2, 3].map((o) =>
@@ -1219,7 +1223,7 @@ async function startCallAudioIO(
 
   function logAudioStats() {
     const now = performance.now();
-    if (now - statsAt < 5000) return;
+    if (now - statsAt < 30_000) return;
     statsAt = now;
     console.error("[call audio]", {
       ...summarizeCallAudioStats(stats, SAMPLE_RATE),
