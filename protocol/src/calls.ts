@@ -924,6 +924,28 @@ function hexHead(bytes: Uint8Array, count: number): string {
     .join(" ");
 }
 
+/**
+ * Decode one received LINE PLANET audio payload. The phone sends a header byte
+ * (it varies: 0x10, 0x18, 0x20, 0x40, ...) before the Opus packet, and a second
+ * one where it switches Opus bandwidth. Never decode from offset 0: the header
+ * byte read as an Opus TOC decodes to valid-looking noise.
+ */
+export function decodePlanetAudio<T extends { samples: Int16Array }>(
+  raw: Uint8Array,
+  decode: (packet: Uint8Array) => T | null,
+): { frame: T; offset: number } | null {
+  for (const offset of [1, 2]) {
+    if (raw.length - offset < 1) break;
+    try {
+      const frame = decode(raw.subarray(offset));
+      if (frame?.samples?.length) return { frame, offset };
+    } catch {
+      /* not an Opus packet at this offset */
+    }
+  }
+  return null;
+}
+
 type CallAudioStats = {
   audio: number;
   nonAudio: number;
@@ -1099,22 +1121,8 @@ async function startCallAudioIO(
   }
 
   function tryDecodeOpus(raw: Uint8Array) {
-    if (raw.length < 3) return null;
-    const offsets: number[] = [];
-    // LINE PLANET 1:1 wrapper is usually one prefix byte (0x00).
-    if (raw.length > 1 && (raw[0] === 0x00 || raw[0] === 0x10)) offsets.push(1);
-    offsets.push(0);
-    for (const offset of offsets) {
-      const packet = raw.subarray(offset);
-      if (packet.length < 2) continue;
-      try {
-        const frame = decoder.decode(packet);
-        if (frame?.samples?.length) return { frame, offset };
-      } catch {
-        /* try next shape */
-      }
-    }
-    return null;
+    if (raw.length < 2) return null;
+    return decodePlanetAudio(raw, (packet) => decoder.decode(packet));
   }
 
   // Diagnostics: header bytes and how the TOC reads at each offset.
@@ -1124,7 +1132,7 @@ async function startCallAudioIO(
     decoded: { frame: { samples: Int16Array }; offset: number } | null,
   ) {
     shapeLogged++;
-    if (shapeLogged > 40 && shapeLogged % 50 !== 0) return;
+    if (shapeLogged > 10 && shapeLogged % 500 !== 0) return;
     console.error("[call audio shape]", {
       n: shapeLogged,
       len: raw.length,

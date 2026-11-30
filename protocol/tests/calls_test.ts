@@ -4,6 +4,7 @@ import {
   CallPlayoutBuffer,
   classifyCallPayload,
   configureCallRuntime,
+  decodePlanetAudio,
   describeOpusToc,
   handleCallCancel,
   handleCallMessage,
@@ -422,4 +423,26 @@ Deno.test("Opus TOC bytes describe mode, frame length and packing", () => {
   assertEquals(describeOpusToc(0x78), "hybrid/20ms/c0");
   assertEquals(describeOpusToc(0xfc), "celt/20ms/c0/st");
   assertEquals(describeOpusToc(0x00), "silk/10ms/c0");
+});
+
+Deno.test("PLANET audio skips the varying header byte before Opus", () => {
+  // Fake decoder: accepts only packets that start with a real TOC (0x7b/0x6b).
+  const decode = (packet: Uint8Array) => {
+    if (packet[0] !== 0x7b && packet[0] !== 0x6b) throw new Error("invalid");
+    return { samples: new Int16Array(1920) };
+  };
+  for (const header of [0x10, 0x18, 0x20, 0x40, 0x00]) {
+    const raw = new Uint8Array([header, 0x7b, 0x82, 0x4e, 0x80]);
+    assertEquals(decodePlanetAudio(raw, decode)?.offset, 1);
+  }
+  // Bandwidth switch: two header bytes.
+  const doubled = new Uint8Array([0x10, 0x7a, 0x6b, 0x82, 0x29]);
+  assertEquals(decodePlanetAudio(doubled, decode)?.offset, 2);
+  // Offset 0 is never tried, even when it would "decode".
+  const anything = () => ({ samples: new Int16Array(480) });
+  assertEquals(
+    decodePlanetAudio(new Uint8Array([0x7b, 0x82]), anything)?.offset,
+    1,
+  );
+  assertEquals(decodePlanetAudio(new Uint8Array([0x10, 0x00]), decode), null);
 });
