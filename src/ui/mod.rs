@@ -100,17 +100,24 @@ pub fn run(repo_root: PathBuf, data_dir: PathBuf, background: bool) -> Result<()
             .into_iter()
             .find(|w| w.is::<ApplicationWindow>())
         {
-            // A hidden autostart launch must not pop a running instance's window open.
-            if !background {
-                window.set_visible(true);
-                window.present();
-            }
+            // Only a later launch reaches here, forwarded from another process.
+            // `background` belongs to this primary's own start, not to that
+            // launch, so it must not decide; background launches never forward.
+            window.set_visible(true);
+            window.present();
             return;
         }
         if let Err(e) = build_ui(app, repo_root.clone(), data_dir.clone(), background) {
             eprintln!("failed to start UI: {e:#}");
         }
     });
+
+    // A hidden autostart launch must not pop a running instance's window open,
+    // so it exits instead of forwarding an activation to that instance.
+    if background && app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+        tracing::info!("LINE GTK is already running; background launch exits");
+        return Ok(());
+    }
 
     // GApplication rejects options it does not know, so leave our own flag out.
     let args: Vec<String> = std::env::args()
