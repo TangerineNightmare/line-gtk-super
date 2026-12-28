@@ -244,6 +244,7 @@ async function encryptedFixture(
           publicKey,
           2,
           Number(message.contentType ?? 1),
+          true,
         );
       },
       decrypt: async (blob, key) =>
