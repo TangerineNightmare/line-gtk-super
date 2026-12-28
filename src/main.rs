@@ -5,6 +5,7 @@ mod desktop_notify;
 mod discord_rpc;
 mod i18n;
 mod launcher_entry;
+mod message_reminders;
 mod protocol;
 mod read_receipts;
 mod scheduled;

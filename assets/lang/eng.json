@@ -911,5 +911,20 @@
   "forward_text_ready": "The message is in the composer in {chat}. Press Send when ready.",
   "forward_failed": "Couldn’t prepare the file to forward: {error}",
   "search_chats": "Search chats",
-  "open_files_staged": "Added to the attachments in {chat}. Press Send when ready."
+  "open_files_staged": "Added to the attachments in {chat}. Press Send when ready.",
+  "remind_later": "Remind me later",
+  "remind_in_one_hour": "In 1 hour",
+  "remind_in_three_hours": "In 3 hours",
+  "remind_tomorrow_morning": "Tomorrow at 9:00",
+  "remind_cancel": "Cancel reminder ({when})",
+  "remind_when_today": "at {time} today",
+  "remind_when_tomorrow": "at {time} tomorrow",
+  "remind_when_later": "on {time}",
+  "remind_set": "I'll remind you {when}.",
+  "remind_undo": "Undo",
+  "remind_cancelled": "Reminder cancelled.",
+  "remind_save_failed": "Couldn't save the reminder.",
+  "remind_notification_title": "Reminder: {chat}",
+  "remind_notification_body": "Click to see the message again.",
+  "remind_other_account": "This reminder is for another account. Sign in to it to open the message."
 }

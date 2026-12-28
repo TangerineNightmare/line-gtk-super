@@ -838,5 +838,20 @@
   "forward_text_ready": "ข้อความอยู่ในช่องพิมพ์ของ {chat} แล้ว กดส่งเมื่อพร้อม",
   "forward_failed": "เตรียมไฟล์เพื่อส่งต่อไม่ได้: {error}",
   "search_chats": "ค้นหาแชท",
-  "open_files_staged": "เพิ่มในไฟล์แนบของ {chat} แล้ว กดส่งเมื่อพร้อม"
+  "open_files_staged": "เพิ่มในไฟล์แนบของ {chat} แล้ว กดส่งเมื่อพร้อม",
+  "remind_later": "เตือนฉันภายหลัง",
+  "remind_in_one_hour": "ใน 1 ชั่วโมง",
+  "remind_in_three_hours": "ใน 3 ชั่วโมง",
+  "remind_tomorrow_morning": "พรุ่งนี้ 9:00",
+  "remind_cancel": "ยกเลิกการเตือน ({when})",
+  "remind_when_today": "วันนี้ เวลา {time}",
+  "remind_when_tomorrow": "พรุ่งนี้ เวลา {time}",
+  "remind_when_later": "เวลา {time}",
+  "remind_set": "จะเตือนคุณ{when}",
+  "remind_undo": "เลิกทำ",
+  "remind_cancelled": "ยกเลิกการเตือนแล้ว",
+  "remind_save_failed": "บันทึกการเตือนไม่ได้",
+  "remind_notification_title": "การเตือน: {chat}",
+  "remind_notification_body": "คลิกเพื่อดูข้อความอีกครั้ง",
+  "remind_other_account": "การเตือนนี้เป็นของบัญชีอื่น ลงชื่อเข้าใช้บัญชีนั้นเพื่อเปิดข้อความ"
 }

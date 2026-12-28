@@ -36,6 +36,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Tạm dừng đã đọc toàn cục hoặc theo liên hệ, đánh dấu đã đọc đến hiện tại và đồng bộ chưa đọc từ thiết bị khác
 - [x] Bản nháp, xem trước tệp đính kèm, dán và kéo thả, và xếp tin nhắn chờ khi mất kết nối
 - [x] Chuyển tiếp chữ, nhãn dán, ảnh, video hay tệp từ menu chuột phải: chọn cuộc trò chuyện, chữ hoặc tệp nằm chờ trong ô soạn tin đến khi bạn bấm Gửi (nhãn dán được gửi ngay khi chọn)
+- [x] Nhắc tôi sau từ menu chuột phải của tin nhắn (sau 1 giờ, sau 3 giờ hoặc 9:00 sáng mai): thông báo trên màn hình mở đúng cuộc trò chuyện tại tin đó, lời nhắc đến hạn lúc app đang tắt sẽ hiện ở lần đăng nhập sau
 - [x] [Gửi văn bản an toàn hơn](docs/messaging-m0.md): hiện **Chưa xác định** khi chưa rõ kết quả; kiểm tra đích trước khi gửi lại, không tự gửi lại sau timeout
 
 **Sticker và emoji**

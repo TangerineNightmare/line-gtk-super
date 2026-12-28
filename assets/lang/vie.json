@@ -911,5 +911,20 @@
   "forward_text_ready": "Tin nhắn đã nằm trong ô soạn tin nhắn của {chat}. Bấm Gửi khi sẵn sàng.",
   "forward_failed": "Không chuẩn bị được tệp để chuyển tiếp: {error}",
   "search_chats": "Tìm cuộc trò chuyện",
-  "open_files_staged": "Đã thêm vào tệp đính kèm trong {chat}. Bấm Gửi khi sẵn sàng."
+  "open_files_staged": "Đã thêm vào tệp đính kèm trong {chat}. Bấm Gửi khi sẵn sàng.",
+  "remind_later": "Nhắc tôi sau",
+  "remind_in_one_hour": "Sau 1 giờ",
+  "remind_in_three_hours": "Sau 3 giờ",
+  "remind_tomorrow_morning": "9:00 sáng mai",
+  "remind_cancel": "Hủy nhắc ({when})",
+  "remind_when_today": "lúc {time} hôm nay",
+  "remind_when_tomorrow": "lúc {time} ngày mai",
+  "remind_when_later": "lúc {time}",
+  "remind_set": "Sẽ nhắc bạn {when}.",
+  "remind_undo": "Hoàn tác",
+  "remind_cancelled": "Đã hủy lời nhắc.",
+  "remind_save_failed": "Không lưu được lời nhắc.",
+  "remind_notification_title": "Nhắc tin nhắn: {chat}",
+  "remind_notification_body": "Bấm để xem lại tin nhắn.",
+  "remind_other_account": "Lời nhắc này thuộc tài khoản khác. Đăng nhập tài khoản đó để mở tin nhắn."
 }

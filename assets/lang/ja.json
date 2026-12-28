@@ -911,5 +911,20 @@
   "forward_text_ready": "{chat} の入力欄にメッセージを入れました。準備ができたら送信してください。",
   "forward_failed": "転送するファイルを準備できませんでした：{error}",
   "search_chats": "トークを検索",
-  "open_files_staged": "{chat} の添付ファイルに追加しました。準備ができたら送信してください。"
+  "open_files_staged": "{chat} の添付ファイルに追加しました。準備ができたら送信してください。",
+  "remind_later": "あとで通知",
+  "remind_in_one_hour": "1時間後",
+  "remind_in_three_hours": "3時間後",
+  "remind_tomorrow_morning": "明日の9:00",
+  "remind_cancel": "通知を取り消す（{when}）",
+  "remind_when_today": "今日の{time}",
+  "remind_when_tomorrow": "明日の{time}",
+  "remind_when_later": "{time}",
+  "remind_set": "{when}に通知します。",
+  "remind_undo": "元に戻す",
+  "remind_cancelled": "通知を取り消しました。",
+  "remind_save_failed": "通知を保存できませんでした。",
+  "remind_notification_title": "リマインダー：{chat}",
+  "remind_notification_body": "クリックするとメッセージを表示します。",
+  "remind_other_account": "この通知は別のアカウントのものです。そのアカウントでログインするとメッセージを開けます。"
 }
