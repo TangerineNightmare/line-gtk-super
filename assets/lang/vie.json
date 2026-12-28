@@ -263,6 +263,7 @@
   "e2ee_repair_hint": "Xác thực lại trên điện thoại để giải mã tin nhắn. Các khóa đã lưu sẽ được giữ lại.",
   "e2ee_repair_failed": "Không thể bắt đầu khôi phục khóa mã hóa.",
   "loading_image": "Đang tải ảnh…",
+  "image_group_count": "{n} ảnh",
   "loading_sticker": "Đang tải nhãn dán…",
   "youtube_video": "Video YouTube",
   "open_play_browser": "▶ Mở / phát trong trình duyệt",

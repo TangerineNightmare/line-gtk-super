@@ -41,9 +41,8 @@ impl Item {
 pub(super) fn open_chat(state: &AppState, chat_mid: String, selected: MessageInfo) {
     let selected_id = selected.id.clone();
     let media = state.media_msgs.borrow();
-    let mut items: Vec<_> = state
-        .message_list
-        .message_ids()
+    let ids = image_groups::with_members(state, state.message_list.message_ids());
+    let mut items: Vec<_> = ids
         .iter()
         .filter_map(|id| media.get(id))
         .filter(|msg| {

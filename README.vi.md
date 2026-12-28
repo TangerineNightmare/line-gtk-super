@@ -24,6 +24,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 
 - [x] Trò chuyện 1:1, nhóm, nhiều người, tài khoản chính thức; danh sách bạn bè, thêm bạn bằng LINE ID và hồ sơ người dùng
 - [x] Văn bản, ảnh, video, tin nhắn thoại, tệp, sticker, thẻ Flex và thẻ xem trước liên kết
+- [x] Nhiều ảnh gửi cùng lúc hiện thành một lưới như trên LINE; nhấp chuột phải vào một ảnh để trả lời, thả cảm xúc, chuyển tiếp hoặc lưu ảnh đó
 - [x] Trả lời trích dẫn, mở tin gốc, nhảy đến tin đã đọc cuối và tải lịch sử cũ khi cuộn
 - [x] Sao chép toàn bộ hoặc một phần tin nhắn; thu hồi tin đã gửi và áp dụng thu hồi từ thiết bị khác
 - [x] Sáu biểu cảm LINE chuẩn và biểu cảm emoji LINE, kèm danh sách người đã biểu cảm

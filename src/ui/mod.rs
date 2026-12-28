@@ -28,6 +28,7 @@ mod global_search;
 mod hidden_chats;
 mod history;
 mod history_export;
+mod image_groups;
 mod line_polls;
 mod link_policy;
 mod link_previews;
@@ -274,6 +275,7 @@ fn build_ui(
         chat_event_labels: Rc::new(RefCell::new(Vec::new())),
         sender_labels: Rc::new(RefCell::new(HashMap::new())),
         media_slots: Rc::new(RefCell::new(HashMap::new())),
+        image_grids: Rc::new(RefCell::new(image_groups::ImageGrids::default())),
         media_msgs: Rc::new(RefCell::new(HashMap::new())),
         receipt_slots: Rc::new(RefCell::new(HashMap::new())),
         reader_avatars: Rc::new(RefCell::new(HashMap::new())),
@@ -1277,6 +1279,7 @@ fn send_current(state: &AppState) {
                     flex: None,
                     sticker_id: None,
                     sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to,

@@ -263,6 +263,7 @@
   "e2ee_repair_hint": "Authenticate again on your phone to decrypt messages. Saved keys are preserved.",
   "e2ee_repair_failed": "Could not start encryption key recovery.",
   "loading_image": "Loading image…",
+  "image_group_count": "{n} photos",
   "loading_sticker": "Loading sticker…",
   "youtube_video": "YouTube video",
   "open_play_browser": "▶ Open / play in browser",

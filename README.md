@@ -81,6 +81,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 
 - [x] 1:1, group, and multi-person chats, official accounts, friends list, add friend by LINE ID, and user profiles
 - [x] Text, photos, videos, voice messages, files, stickers, Flex cards, and link preview cards
+- [x] Photos sent together appear as one grid, as in LINE; right-click a photo to reply to, react to, forward, or save it
 - [x] Quoted replies, jump to the original message, jump to the last read message, and older-history paging by scrolling
 - [x] Copy a whole message or select part of it; unsend your own messages and apply unsends from other devices
 - [x] Six standard LINE reactions and LINE emoji reactions, with a who-reacted list

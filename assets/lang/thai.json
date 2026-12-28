@@ -263,6 +263,7 @@
   "e2ee_repair_hint": "ยืนยันตัวตนอีกครั้งบนโทรศัพท์เพื่อถอดรหัสข้อความ คีย์ที่บันทึกไว้จะยังคงอยู่",
   "e2ee_repair_failed": "เริ่มกู้คืนคีย์เข้ารหัสไม่ได้",
   "loading_image": "กำลังโหลดรูป…",
+  "image_group_count": "รูป {n} รูป",
   "loading_sticker": "กำลังโหลดสติกเกอร์…",
   "youtube_video": "วิดีโอ YouTube",
   "open_play_browser": "▶ เปิดในเบราว์เซอร์",

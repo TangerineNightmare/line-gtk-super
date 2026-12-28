@@ -108,6 +108,7 @@ import { createSharedAttachmentCache } from "./shared_media_cache.ts";
 import { installHttpTrace } from "./http_trace.ts";
 
 installHttpTrace();
+import { imageGroupOf } from "./image_groups.ts";
 
 type Json = Record<string, unknown>;
 
@@ -1724,6 +1725,7 @@ async function summarizeTalkMessage(
     stickerId: stkId || null,
     stickerPackageId: stkPkg || null,
     flex,
+    imageGroup: imageGroupOf(meta),
     durationMs: meta.DURATION ? Number(meta.DURATION) : null,
     needsMedia: (contentType === "IMAGE" || contentType === "VIDEO" ||
         contentType === "STICKER")
@@ -1790,6 +1792,7 @@ async function summarizeRawMessage(
       stickerId: meta.STKID || null,
       stickerPackageId: meta.STKPKGID || null,
       flex: contentType === "FLEX" ? extractFlex(meta) : null,
+      imageGroup: imageGroupOf(meta),
       durationMs: callHistory?.durationMs ??
         (meta.DURATION ? Number(meta.DURATION) : null),
       needsMedia: contentType === "IMAGE" || contentType === "VIDEO" ||

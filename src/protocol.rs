@@ -312,6 +312,17 @@ pub struct MessageInfo {
     pub sticker_id: Option<String>,
     #[serde(rename = "stickerPackageId", default)]
     pub sticker_package_id: Option<String>,
+    /// Set on photos that were sent together, so they can be shown as one grid.
+    #[serde(rename = "imageGroup", default)]
+    pub image_group: Option<ImageGroup>,
+}
+
+/// The photos a person sent together share an id; `seq` counts from 1.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Hash)]
+pub struct ImageGroup {
+    pub id: String,
+    pub seq: u32,
+    pub total: u32,
 }
 
 /// A persisted attachment or URL discovered in one conversation.

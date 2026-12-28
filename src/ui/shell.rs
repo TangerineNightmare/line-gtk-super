@@ -1127,6 +1127,26 @@ pub fn load_css() {
             font-weight: 600;
         }
         .line-search-meta { color: alpha(@window_fg_color, 0.80); }
+        .line-bubble.line-image-grid-bubble {
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            padding: 0;
+        }
+        .line-image-grid { border-radius: 14px; }
+        .line-image-tile {
+            border-radius: 12px;
+            background: alpha(@card_bg_color, 0.9);
+        }
+        .line-image-tile-slot .line-media-placeholder { margin: 6px; }
+        .line-image-tile-reactions { margin: 4px; }
+        .line-image-tile-more {
+            background: alpha(black, 0.45);
+            color: white;
+            font-size: 1.6em;
+            font-weight: 700;
+            border-radius: 12px;
+        }
         .line-call-locked {
             opacity: 0.38;
         }

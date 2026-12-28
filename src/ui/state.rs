@@ -93,6 +93,7 @@ pub(super) struct AppState {
     pub chat_event_labels: Rc<RefCell<Vec<(crate::protocol::ChatEventInfo, gtk::Label)>>>,
     pub sender_labels: Rc<RefCell<HashMap<String, Vec<gtk::Label>>>>,
     pub media_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
+    pub image_grids: Rc<RefCell<super::image_groups::ImageGrids>>,
     pub media_msgs: Rc<RefCell<HashMap<String, MessageInfo>>>,
     pub receipt_slots: Rc<RefCell<HashMap<String, super::read_details::Slot>>>,
     pub reader_avatars: Rc<RefCell<HashMap<String, gtk::gdk::Texture>>>,
