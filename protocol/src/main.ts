@@ -2229,12 +2229,19 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
-async function upsertChatFromContact(mid: string) {
+async function upsertChatFromContact(
+  mid: string,
+  options: { existingOnly?: boolean } = {},
+) {
   if (!mid || (!mid.startsWith("u") && !mid.startsWith("c"))) return;
+  if (
+    options.existingOnly && !chatCache?.chats.some((x) => x.mid === mid)
+  ) return;
   const info = await resolveContactInfo(mid);
   const avatarPath = await existingFile(join(avatarDir, `${mid}.jpg`));
   if (!chatCache) chatCache = { at: Date.now(), chats: [] };
   const previous = chatCache.chats.find((x) => x.mid === mid);
+  if (options.existingOnly && !previous) return;
   const created = !previous;
   const row = contactChatRow(
     mid,
