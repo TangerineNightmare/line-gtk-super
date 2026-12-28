@@ -277,6 +277,8 @@ fn build_ui(
         last_incoming_id: Rc::new(RefCell::new(None)),
         peer_reads: Rc::new(RefCell::new(crate::read_receipts::ReadReceipts::default())),
         unread_sync: Rc::new(RefCell::new(unread_sync::UnreadSync::default())),
+        unread_mentions: Rc::new(RefCell::new(HashSet::new())),
+        launcher_entry: Rc::new(RefCell::new(crate::launcher_entry::LauncherEntry::default())),
         restored_last_chat: Rc::new(RefCell::new(false)),
         cache_preview: Rc::new(RefCell::new(false)),
         outbox: Rc::new(RefCell::new(cache_boot::Outbox::default())),
@@ -676,7 +678,29 @@ fn notifications_allowed(state: &AppState) -> bool {
     notifications_muted_until_epoch(state) == 0
 }
 
+/// Unread count and mention alert on the dock / taskbar icon.
+fn refresh_launcher_badge(state: &AppState) {
+    let badge = {
+        let chats = state.chats.borrow();
+        let mut mentions = state.unread_mentions.borrow_mut();
+        // A chat that has been read drops its mention, wherever the read came from.
+        mentions.retain(|mid| chats.iter().any(|chat| chat.mid == *mid && chat.unread > 0));
+        crate::launcher_entry::Badge::from_chats(
+            chats.iter().map(|chat| crate::launcher_entry::BadgeChat {
+                unread: chat.unread,
+                muted: chat.muted,
+                hidden: hidden_chats::is_hidden(state, &chat.mid),
+                mentioned: mentions.contains(&chat.mid),
+            }),
+            notifications_allowed(state),
+        )
+    };
+    state.launcher_entry.borrow_mut().set(badge);
+}
+
+/// Every unread change ends here, so the dock badge follows the tray.
 fn refresh_tray_menu(state: &AppState) {
+    refresh_launcher_badge(state);
     let tray = state.tray.borrow();
     let Some(ctl) = tray.as_ref() else {
         return;

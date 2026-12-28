@@ -58,6 +58,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Thông báo desktop với tên người gửi/nhóm, ảnh sticker, tiêu đề nhắc tên, âm thanh, âm lượng và tắt tiếng theo cuộc trò chuyện
 - [x] [Trả lời từ thông báo](docs/notification-replies.md) bằng hộp soạn riêng, giữ nguyên cuộc trò chuyện và bản nháp đang mở
 - [x] Khay hệ thống với cuộc trò chuyện gần đây, huy hiệu chưa đọc, hẹn giờ tắt tiếng, thu nhỏ vào khay và tự chạy khi đăng nhập
+- [x] Số tin chưa đọc trên biểu tượng dock/thanh tác vụ (KDE Plasma, Ubuntu Dock, Dash to Dock, Plank), biểu tượng báo hiệu khi có tin nhắc tên chưa đọc
 - [x] Khôi phục sau ngủ/mất mạng, thử lại kết nối, phát hiện luồng nhận bị treo và khôi phục cuộc trò chuyện đã lưu khi khởi động
 - [x] Discord Rich Presence, giao diện, tỷ lệ phông/chữ, hiệu ứng và tiếng Việt (mặc định), Thái, Anh, Nhật
 - [x] Giữ bộ nhớ đệm, giới hạn tin nhắn mỗi cuộc trò chuyện, xóa cache theo phần, chẩn đoán và khởi động lại tiến trình giao thức

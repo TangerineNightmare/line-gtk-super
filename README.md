@@ -115,6 +115,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Desktop notifications with sender/group titles, sticker images, mention titles, sound, volume, and per-chat mute
 - [x] [Reply from notifications](docs/notification-replies.md) in a separate composer, preserving the active chat and its draft
 - [x] System tray with recent chats, unread badge, mute timers, close-to-tray, and autostart
+- [x] Unread count on the dock/taskbar icon (KDE Plasma, Ubuntu Dock, Dash to Dock, Plank), which asks for attention on an unread mention
 - [x] Resume after sleep and network recovery, reconnect retries, stalled-receiver detection, and cached chats at startup
 - [x] Discord Rich Presence, themes, font and UI scaling, animations, and English (default), Thai, Vietnamese, and Japanese UI
 - [x] Message translation (click or per-chat automatic) through a LibreTranslate-compatible server

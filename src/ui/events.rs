@@ -365,6 +365,14 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 chat_snapshots::push_live(state, &peer, &msg);
             }
             let window_focused = state.window.is_active();
+            if !already_read {
+                let account = state.self_mid.borrow().clone();
+                if mentions::mentions_account(&msg, account.as_deref())
+                    || mentions::replies_to_account(&msg, account.as_deref())
+                {
+                    state.unread_mentions.borrow_mut().insert(peer.clone());
+                }
+            }
             if viewing && history::is_detached(state) {
                 // The newest rows are not on screen; reaching them reloads the latest page.
                 if !msg.mine && !already_read {

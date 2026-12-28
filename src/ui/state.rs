@@ -102,6 +102,9 @@ pub(super) struct AppState {
     pub last_incoming_id: Rc<RefCell<Option<String>>>,
     pub peer_reads: Rc<RefCell<crate::read_receipts::ReadReceipts>>,
     pub unread_sync: Rc<RefCell<super::unread_sync::UnreadSync>>,
+    /// Chats with an unread message that mentions the account or replies to it.
+    pub unread_mentions: Rc<RefCell<HashSet<String>>>,
+    pub launcher_entry: Rc<RefCell<crate::launcher_entry::LauncherEntry>>,
     pub restored_last_chat: Rc<RefCell<bool>>,
     /// Saved data is on screen and the first refresh has not finished.
     pub cache_preview: Rc<RefCell<bool>>,
