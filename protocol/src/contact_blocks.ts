@@ -58,9 +58,9 @@ export function createContactBlocks(runtime: Runtime) {
             mids: missing.slice(i, i + 40),
           }) ?? []
         ) {
-          if (contact.mid && contact.displayName) {
-            names.set(contact.mid, contact.displayName);
-          }
+          const name = contact.displayNameOverridden?.trim() ||
+            contact.displayName?.trim();
+          if (contact.mid && name) names.set(contact.mid, name);
         }
       } catch { /* 名前の取得失敗で、ブロック状態まで不明に戻さない。 */ }
     }

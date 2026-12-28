@@ -926,5 +926,11 @@
   "remind_save_failed": "Couldn't save the reminder.",
   "remind_notification_title": "Reminder: {chat}",
   "remind_notification_body": "Click to see the message again.",
-  "remind_other_account": "This reminder is for another account. Sign in to it to open the message."
+  "remind_other_account": "This reminder is for another account. Sign in to it to open the message.",
+  "rename_friend": "Rename",
+  "rename_friend_title": "Rename friend",
+  "rename_friend_body": "Only you see this name. It is saved to your LINE account, so your other devices show it too. Leave it empty to use their own name.",
+  "rename_friend_save": "Save",
+  "rename_friend_done": "Now shown as {name}",
+  "rename_friend_failed": "Couldn't rename this friend. Try again later."
 }

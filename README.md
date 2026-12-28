@@ -93,6 +93,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Read-receipt pause globally or per contact, mark read up to now, and unread sync from other devices
 - [x] Drafts, attachment previews, paste and drag-and-drop, and messages queued while reconnecting
 - [x] Forward a text, sticker, photo, video, or file from its right-click menu: pick a chat, and text or attachments wait in the composer until you press Send (a sticker is sent as soon as you pick)
+- [x] Rename a friend from conversation settings; the name is saved to your LINE account like a rename on your phone, and renames made on your phone show here too
 - [x] Remind me later from a message's right-click menu (in 1 hour, in 3 hours, or tomorrow at 9:00): a desktop notification opens the chat at that message, and reminders due while the app was closed show at the next sign-in
 - [x] [Safer text sends](docs/messaging-m0.md): unknown outcomes remain visible; check the destination before resending, with no automatic replay after timeouts
 

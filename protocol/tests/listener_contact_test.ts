@@ -2,7 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { Client } from "@evex/linejs";
 import { createListener } from "../src/listener.ts";
 
-Deno.test("a profile update refreshes only listed chats; a new friend may add one", () => {
+Deno.test("profile updates and renames refresh only listed chats; a new friend may add one", () => {
   const handlers = new Map<string, (value: unknown) => unknown>();
   const owner = { base: { profile: { mid: "u-self" } } } as Client;
   owner.on = ((event: string, handler: (value: unknown) => unknown) => {
@@ -10,7 +10,7 @@ Deno.test("a profile update refreshes only listed chats; a new friend may add on
     return owner;
   }) as never;
   owner.listen = (() => {}) as never;
-  const upserts: [string, boolean | undefined][] = [];
+  const upserts: [string, boolean | undefined, boolean | undefined][] = [];
   const listener = createListener(
     {
       getClient: () => owner,
@@ -22,9 +22,9 @@ Deno.test("a profile update refreshes only listed chats; a new friend may add on
       handleReadReceipt: () => false,
       upsertChatFromContact: (
         mid: string,
-        options?: { existingOnly?: boolean },
+        options?: { existingOnly?: boolean; refresh?: boolean },
       ) => {
-        upserts.push([mid, options?.existingOnly]);
+        upserts.push([mid, options?.existingOnly, options?.refresh]);
         return Promise.resolve();
       },
     } as unknown as Parameters<typeof createListener>[0],
@@ -33,5 +33,10 @@ Deno.test("a profile update refreshes only listed chats; a new friend may add on
   const event = handlers.get("event")!;
   event({ type: "NOTIFIED_UPDATE_PROFILE", param1: "u-member" });
   event({ type: "NOTIFIED_ADD_CONTACT", param1: "u-friend" });
-  assertEquals(upserts, [["u-member", true], ["u-friend", false]]);
+  event({ type: "UPDATE_CONTACT", param1: "u-renamed" });
+  assertEquals(upserts, [
+    ["u-member", true, true],
+    ["u-friend", false, false],
+    ["u-renamed", true, true],
+  ]);
 });

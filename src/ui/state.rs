@@ -285,6 +285,7 @@ pub(super) enum Pending {
         account: String,
         chat_mid: String,
     },
+    RenameFriend,
     ResumeSync {
         generation: u64,
         account: String,

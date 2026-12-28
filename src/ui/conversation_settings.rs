@@ -319,6 +319,17 @@ fn open(state: &AppState, mid: &str) {
             }
         });
     }
+    if friend_rename::eligible(&chat) {
+        let s = state.clone();
+        let mid = mid.to_string();
+        let account = account.clone();
+        shortcut(&general, "rename_friend", move || {
+            if s.self_mid.borrow().as_deref() == Some(&account) {
+                close();
+                friend_rename::open(&s, &mid);
+            }
+        });
+    }
     if mid.starts_with('u') || mid.starts_with('c') {
         let s = state.clone();
         let mid = mid.to_string();

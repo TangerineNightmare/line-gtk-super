@@ -926,5 +926,11 @@
   "remind_save_failed": "通知を保存できませんでした。",
   "remind_notification_title": "リマインダー：{chat}",
   "remind_notification_body": "クリックするとメッセージを表示します。",
-  "remind_other_account": "この通知は別のアカウントのものです。そのアカウントでログインするとメッセージを開けます。"
+  "remind_other_account": "この通知は別のアカウントのものです。そのアカウントでログインするとメッセージを開けます。",
+  "rename_friend": "表示名を変更",
+  "rename_friend_title": "友だちの表示名を変更",
+  "rename_friend_body": "この名前はあなたにだけ表示されます。LINE アカウントに保存されるため、ほかの端末にも反映されます。空欄にすると本人の名前に戻ります。",
+  "rename_friend_save": "保存",
+  "rename_friend_done": "{name} と表示されます",
+  "rename_friend_failed": "表示名を変更できませんでした。しばらくしてからもう一度お試しください。"
 }

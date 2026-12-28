@@ -1,6 +1,29 @@
+/** The name to show for a contact: your rename of them, else their own. */
+export function contactDisplayName(
+  contact:
+    | { displayName?: string | null; displayNameOverridden?: string | null }
+    | null
+    | undefined,
+  fallback: string,
+): string {
+  const overridden = typeof contact?.displayNameOverridden === "string"
+    ? contact.displayNameOverridden.trim()
+    : "";
+  if (overridden) return overridden;
+  const own = typeof contact?.displayName === "string"
+    ? contact.displayName.trim()
+    : "";
+  return own || fallback;
+}
+
 export function friendName(user: { mid: string; raw: unknown }): string {
-  const raw = user.raw as { contact?: { displayName?: string } };
-  return raw.contact?.displayName || user.mid;
+  const raw = user.raw as
+    | {
+      contact?: { displayName?: string; displayNameOverridden?: string };
+    }
+    | null
+    | undefined;
+  return contactDisplayName(raw?.contact, user.mid);
 }
 
 export function contactKind(

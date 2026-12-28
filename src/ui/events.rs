@@ -909,6 +909,10 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 contact_blocks::response(state, &account, change, ok);
                 return;
             }
+            if let Some(Pending::RenameFriend) = pending {
+                friend_rename::response(state, ok, &result, error.as_deref());
+                return;
+            }
             if let Some(Pending::MarkReadOnce { account, chat_mid }) = pending {
                 read_pause::once_response(state, &account, &chat_mid, ok, &result);
                 return;
@@ -1252,6 +1256,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::ResumeSync { .. }
                     | Pending::MarkRead { .. }
                     | Pending::MarkReadOnce { .. }
+                    | Pending::RenameFriend
                     | Pending::ContactBlocks { .. },
                 )
                 | None => {}

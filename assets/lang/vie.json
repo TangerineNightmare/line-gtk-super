@@ -926,5 +926,11 @@
   "remind_save_failed": "Không lưu được lời nhắc.",
   "remind_notification_title": "Nhắc tin nhắn: {chat}",
   "remind_notification_body": "Bấm để xem lại tin nhắn.",
-  "remind_other_account": "Lời nhắc này thuộc tài khoản khác. Đăng nhập tài khoản đó để mở tin nhắn."
+  "remind_other_account": "Lời nhắc này thuộc tài khoản khác. Đăng nhập tài khoản đó để mở tin nhắn.",
+  "rename_friend": "Đổi tên",
+  "rename_friend_title": "Đổi tên bạn bè",
+  "rename_friend_body": "Chỉ bạn thấy tên này. Tên được lưu vào tài khoản LINE của bạn nên các thiết bị khác cũng hiển thị. Để trống để dùng tên của chính họ.",
+  "rename_friend_save": "Lưu",
+  "rename_friend_done": "Đã hiển thị là {name}",
+  "rename_friend_failed": "Không thể đổi tên người bạn này. Hãy thử lại sau."
 }

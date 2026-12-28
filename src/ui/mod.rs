@@ -22,6 +22,7 @@ mod emoji_view;
 mod emojis;
 mod events;
 mod flex;
+mod friend_rename;
 mod friends;
 mod hidden_chats;
 mod history;

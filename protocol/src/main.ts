@@ -18,7 +18,12 @@ import { readMessageFile, writeMessageFile } from "./message_store.ts";
 import { AuthStore, LineDevice, restoreSessionWithFallback } from "./auth.ts";
 import { emailLoginError } from "./email_login.ts";
 import { CachePolicy, policyFor } from "./cache_policy.ts";
-import { contactKind, picturePathOf, profileUrl } from "./contacts.ts";
+import {
+  contactDisplayName,
+  contactKind,
+  picturePathOf,
+  profileUrl,
+} from "./contacts.ts";
 import { locationPayload } from "./locations.ts";
 import { coerceI64, conversationMid, normalizeRaw } from "./messages.ts";
 import {
@@ -1394,7 +1399,7 @@ async function refreshContactIndex(force = false) {
         if (!mid) continue;
         const kind = contactKind(c, contactIndex.get(mid)?.kind);
         contactIndex.set(mid, {
-          name: c.displayName || mid,
+          name: contactDisplayName(c, mid),
           picturePath: c.picturePath ?? null,
           kind,
           muted: !!(c as { notificationDisabled?: boolean })
@@ -1407,7 +1412,7 @@ async function refreshContactIndex(force = false) {
         try {
           const c = await client.base.talk.getContact({ mid });
           contactIndex.set(mid, {
-            name: c.displayName || mid,
+            name: contactDisplayName(c, mid),
             picturePath: c.picturePath ?? null,
             kind: contactKind(c, contactIndex.get(mid)?.kind),
             muted: !!(c as { notificationDisabled?: boolean })
@@ -2160,7 +2165,7 @@ async function resolveContactInfo(mid: string): Promise<{
     }
     const c = await client.base.talk.getContact({ mid });
     const info = {
-      name: c.displayName || mid,
+      name: contactDisplayName(c, mid),
       picturePath: c.picturePath ?? null,
       kind: mid.startsWith("c") ? "group" : contactKind(c, cached?.kind),
       muted: !!(c as { notificationDisabled?: boolean }).notificationDisabled,
@@ -2230,11 +2235,32 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
+/** Re-reads one user contact, so a new name or rename replaces the cached one. */
+async function refreshContact(mid: string): Promise<void> {
+  if (!client || !mid.startsWith("u")) return;
+  const c = await client.base.talk.getContact({ mid });
+  const previous = contactIndex.get(mid);
+  contactIndex.set(mid, {
+    name: contactDisplayName(c, previous?.name || mid),
+    picturePath: c.picturePath ?? previous?.picturePath ?? null,
+    kind: contactKind(c, previous?.kind),
+    muted: !!(c as { notificationDisabled?: boolean }).notificationDisabled,
+  });
+  await saveDiskContacts();
+}
+
 async function upsertChatFromContact(
   mid: string,
-  options: { existingOnly?: boolean } = {},
+  options: { existingOnly?: boolean; refresh?: boolean } = {},
 ) {
   if (!mid || (!mid.startsWith("u") && !mid.startsWith("c"))) return;
+  if (options.refresh && contactIndex.has(mid)) {
+    try {
+      await refreshContact(mid);
+    } catch (error) {
+      console.error("[contact-refresh]", mid, error);
+    }
+  }
   if (
     options.existingOnly && !chatCache?.chats.some((x) => x.mid === mid)
   ) return;
@@ -3149,6 +3175,37 @@ async function handle(req: Json) {
       }
       case "list_friends": {
         await doListFriends(id, !!params.force);
+        break;
+      }
+      case "rename_friend": {
+        if (!client) {
+          fail(id, "not_logged_in");
+          break;
+        }
+        const mid = String(params.mid ?? "");
+        if (!/^u[A-Za-z0-9_-]{1,128}$/.test(mid)) {
+          fail(id, "rename_dm_only");
+          break;
+        }
+        // An empty name clears the rename and shows their own name again.
+        const name = String(params.name ?? "").trim().slice(0, 100);
+        try {
+          await client.base.talk.updateContactSetting({
+            reqSeq: await client.base.getReqseq(),
+            mid,
+            flag: "CONTACT_SETTING_DISPLAY_NAME_OVERRIDE",
+            value: name,
+          });
+          await refreshContact(mid);
+          const shown = contactIndex.get(mid)?.name || name || mid;
+          messageSenders.refresh(mid);
+          await upsertChatFromContact(mid, { existingOnly: true });
+          const friends = await buildFriendsList();
+          emitEvent("friends_updated", { friends, count: friends.length });
+          ok(id, { mid, name: shown });
+        } catch (e) {
+          fail(id, e instanceof Error ? e.message : String(e));
+        }
         break;
       }
       case "add_friend": {

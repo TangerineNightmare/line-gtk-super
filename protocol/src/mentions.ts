@@ -125,7 +125,8 @@ export async function fetchMentionMembers(client: Client, chatMid: string) {
       if (members.has(contact.mid)) {
         members.set(contact.mid, {
           mid: contact.mid,
-          name: contact.displayName?.trim() || contact.mid,
+          name: contact.displayNameOverridden?.trim() ||
+            contact.displayName?.trim() || contact.mid,
           ...(contact.picturePath ? { picturePath: contact.picturePath } : {}),
         });
       }
