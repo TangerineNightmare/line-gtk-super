@@ -3,6 +3,11 @@ import {
   searchContext,
   searchMessages,
 } from "./message_search.ts";
+import {
+  createGlobalSearch,
+  GLOBAL_CACHE_IDLE_MS,
+  globalSearchChats,
+} from "./global_search.ts";
 import { exportMessages } from "./history_export.ts";
 import { lineMentions } from "./mentions.ts";
 /**
@@ -591,6 +596,34 @@ function sharedSession() {
   return { accountMid: myMid(), owner: sharedOwner };
 }
 
+const globalSearch = createGlobalSearch({
+  session: sharedSession,
+  stamp: async (chatMid) => {
+    try {
+      const info = await Deno.stat(join(msgDiskDir, `${chatMid}.json`));
+      return `${info.mtime?.getTime() ?? 0}:${info.size}`;
+    } catch {
+      return null;
+    }
+  },
+  disk: async (chatMid) => {
+    const raw = await readMessageFile(msgDiskDir, chatMid, cacheKey);
+    return {
+      accountMid: raw.accountMid,
+      messages: Array.isArray(raw.messages)
+        ? restoreCachedMessages(raw.messages as Json[])
+        : [],
+    };
+  },
+  memory: (chatMid) => msgCache.get(chatMid)?.messages ?? [],
+  mask: (chatMid, messages) => unsends.mask(chatMid, messages),
+  idle: (drop) => {
+    const timer = setTimeout(drop, GLOBAL_CACHE_IDLE_MS);
+    Deno.unrefTimer(timer);
+    return () => clearTimeout(timer);
+  },
+});
+
 async function sharedHistoryPage(
   chatMid: string,
   anchor: SharedMediaAnchor | null,
@@ -879,7 +912,10 @@ const commands = createCommandService({
   },
   getClient: () => authDead ? null : client,
   setClient: (next) => {
-    if (client !== next) msgCache.clear();
+    if (client !== next) {
+      msgCache.clear();
+      globalSearch.clear();
+    }
     client = next;
   },
   isListening: () => listening,
@@ -2630,6 +2666,30 @@ async function handle(req: Json) {
         ok(id, result);
         break;
       }
+      case "warm_message_search":
+        ok(id, await globalSearch.warm(globalSearchChats(params.chatMids)));
+        break;
+      case "search_all_messages": {
+        const owner = sharedSession();
+        if (!owner) throw new Error("not_logged_in");
+        const page = await globalSearch.search(
+          globalSearchChats(params.chatMids),
+          String(params.query ?? ""),
+          Number(params.offset ?? 0),
+        );
+        const groups = [];
+        for (const group of page.groups) {
+          groups.push({
+            ...group,
+            messages: await messageView.forUiMessages(group.messages),
+          });
+        }
+        if (sharedSession()?.owner !== owner.owner) {
+          throw new Error("message_search_cancelled");
+        }
+        ok(id, { ...page, groups });
+        break;
+      }
       case "export_chat_history": {
         const chatMid = String(params.chatMid ?? "");
         if (!/^[ucr][A-Za-z0-9_-]{1,128}$/.test(chatMid)) {
@@ -3169,7 +3229,10 @@ async function handle(req: Json) {
           contactIndex.clear();
           contactsAt = 0;
         }
-        if (kind === "messages" || kind === "all") msgCache.clear();
+        if (kind === "messages" || kind === "all") {
+          msgCache.clear();
+          globalSearch.clear();
+        }
         ok(id, { cleared: kind });
         break;
       }
@@ -3323,6 +3386,7 @@ async function handle(req: Json) {
         listening = false;
         chatCache = null;
         msgCache.clear();
+        globalSearch.clear();
         bootAccountMid = "";
         try {
           await Deno.remove(bootSessionPath);

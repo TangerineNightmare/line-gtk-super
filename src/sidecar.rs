@@ -47,7 +47,11 @@ fn request_timeout(method: &str) -> Duration {
         Duration::from_secs(600)
     } else if matches!(
         method,
-        "preview_sticker_pack" | "prepare_sticker_image" | "export_chat_history"
+        "preview_sticker_pack"
+            | "prepare_sticker_image"
+            | "export_chat_history"
+            | "search_all_messages"
+            | "warm_message_search"
     ) {
         Duration::from_secs(120)
     } else {

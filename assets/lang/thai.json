@@ -859,5 +859,14 @@
   "rename_friend_body": "มีเพียงคุณที่เห็นชื่อนี้ ชื่อจะถูกบันทึกในบัญชี LINE ของคุณ จึงแสดงในอุปกรณ์อื่นของคุณด้วย เว้นว่างไว้เพื่อใช้ชื่อของเขาเอง",
   "rename_friend_save": "บันทึก",
   "rename_friend_done": "แสดงเป็น {name} แล้ว",
-  "rename_friend_failed": "เปลี่ยนชื่อเพื่อนไม่สำเร็จ โปรดลองอีกครั้งภายหลัง"
+  "rename_friend_failed": "เปลี่ยนชื่อเพื่อนไม่สำเร็จ โปรดลองอีกครั้งภายหลัง",
+  "message_search_all_count": "พบ {messages} รายการใน {chats} แชท",
+  "message_search_all_range": "แชท {start}–{end} จาก {chats} · {messages} รายการ",
+  "message_search_no_results": "ไม่พบข้อความ",
+  "search_everything": "ค้นหา",
+  "search_everything_no_results": "ไม่พบผลลัพธ์",
+  "search_everything_placeholder": "ค้นหาแชท เพื่อน หรือข้อความ",
+  "search_messages_more": "ดูผลลัพธ์ข้อความทั้งหมด",
+  "search_messages_searching": "กำลังค้นหาข้อความ…",
+  "search_saved_messages_hint": "ค้นหาข้อความที่บันทึกไว้ในอุปกรณ์นี้"
 }

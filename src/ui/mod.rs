@@ -24,6 +24,7 @@ mod events;
 mod flex;
 mod friend_rename;
 mod friends;
+mod global_search;
 mod hidden_chats;
 mod history;
 mod history_export;
@@ -311,6 +312,8 @@ fn build_ui(
         album_ui: Rc::new(RefCell::new(None)),
         message_search_btn: shell.message_search_btn,
         message_search_ui: Rc::new(RefCell::new(None)),
+        global_search_btn: shell.global_search_btn,
+        global_search_ui: Rc::new(RefCell::new(None)),
         shared_media_btn: shell.shared_media_btn,
         poll_create_btn: shell.poll_create_btn,
         conversation_settings_btn: shell.conversation_settings_btn,
@@ -413,6 +416,7 @@ fn build_ui(
     media::wire_menu_actions(&state);
     translate::wire(&state);
     message_forward::wire(&state);
+    global_search::wire(&state);
     message_reminders::wire(&state);
     mentions::wire(&state);
     unsend::wire(&state);
@@ -1382,6 +1386,13 @@ fn apply_ui_language(state: &AppState) {
     state
         .message_search_btn
         .set_tooltip_text(Some(&crate::i18n::t("message_search")));
+    let search_everything = crate::i18n::t("search_everything_placeholder");
+    state
+        .global_search_btn
+        .set_tooltip_text(Some(&search_everything));
+    state
+        .global_search_btn
+        .update_property(&[gtk::accessible::Property::Label(&search_everything)]);
     state.album_btn.set_label(&crate::i18n::t("albums"));
     state
         .shared_media_btn

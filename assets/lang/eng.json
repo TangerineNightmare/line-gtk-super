@@ -932,5 +932,14 @@
   "rename_friend_body": "Only you see this name. It is saved to your LINE account, so your other devices show it too. Leave it empty to use their own name.",
   "rename_friend_save": "Save",
   "rename_friend_done": "Now shown as {name}",
-  "rename_friend_failed": "Couldn't rename this friend. Try again later."
+  "rename_friend_failed": "Couldn't rename this friend. Try again later.",
+  "message_search_all_count": "{messages} found in {chats} chats",
+  "message_search_all_range": "Chats {start}–{end} of {chats} · {messages} results",
+  "message_search_no_results": "No messages found",
+  "search_everything": "Search",
+  "search_everything_no_results": "Nothing found",
+  "search_everything_placeholder": "Search chats, friends and messages",
+  "search_messages_more": "See all message results",
+  "search_messages_searching": "Searching messages…",
+  "search_saved_messages_hint": "Searches messages saved on this device."
 }

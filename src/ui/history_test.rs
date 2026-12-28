@@ -437,7 +437,7 @@ fn message(id: u32) -> MessageInfo {
     serde_json::from_value(message_json(id)).unwrap()
 }
 
-pub(super) fn message_json(id: u32) -> serde_json::Value {
+pub(in crate::ui) fn message_json(id: u32) -> serde_json::Value {
     serde_json::json!({
         "id": id.to_string(), "from": "u-friend", "to": "c-fixture",
         "text": format!("Tin nhắn {id}"), "createdTime": 1700000000000_i64 + i64::from(id) * 1000,
@@ -445,7 +445,7 @@ pub(super) fn message_json(id: u32) -> serde_json::Value {
     })
 }
 
-fn screenshot(state: &AppState, path: &std::path::Path) {
+pub(super) fn screenshot(state: &AppState, path: &std::path::Path) {
     let paintable = gtk::WidgetPaintable::new(Some(&state.window));
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(

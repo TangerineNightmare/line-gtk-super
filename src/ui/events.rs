@@ -34,6 +34,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if state.self_mid.borrow().as_deref() == Some(account_mid.as_str()) {
                 shared_media::unsent(state, &chat_mid, &message_id);
                 message_search::unsent(state, &chat_mid);
+                global_search::unsent(state);
             }
         }
         ProtocolEvent::MessageCacheLimit {
@@ -104,6 +105,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         } => {
             if state.self_mid.borrow().as_deref() != Some(mid.as_str()) {
                 message_search::close(state);
+                global_search::close(state);
             }
             // A restored profile does not yet prove that linejs polling stays
             // alive. Reset only after a stable period, so a crashing listener
@@ -975,6 +977,22 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
                 return;
             }
+            if let Some(Pending::GlobalSearch { ui, generation }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    global_search::response(state, &ui, generation, ok, &result);
+                }
+                return;
+            }
+            if let Some(Pending::GlobalSearchFriends { ui }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    global_search::friends_response(state, &ui, ok, &result);
+                }
+                return;
+            }
+            // Reading saved histories ahead of a search needs no reply.
+            if matches!(pending, Some(Pending::GlobalSearchWarm)) {
+                return;
+            }
             if let Some(Pending::HistoryExport { ui }) = pending {
                 if let Some(ui) = ui.upgrade() {
                     history_export::response(state, &ui, ok, &result);
@@ -1243,6 +1261,9 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::PreviewDownload { .. }
                     | Pending::MessageSearch { .. }
                     | Pending::HistoryExport { .. }
+                    | Pending::GlobalSearch { .. }
+                    | Pending::GlobalSearchFriends { .. }
+                    | Pending::GlobalSearchWarm
                     | Pending::SharedMessageContext { .. }
                     | Pending::ScheduledSend { .. }
                     | Pending::Unsend { .. }
@@ -1459,6 +1480,7 @@ pub(super) fn show_shell_restoring(state: &AppState) {
 }
 
 pub(super) fn show_login(state: &AppState, hint: &str) {
+    global_search::close(state);
     notification_reply::reset(state);
     read_details::close();
     state.reader_avatars.borrow_mut().clear();

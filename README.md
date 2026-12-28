@@ -94,6 +94,8 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Drafts, attachment previews, paste and drag-and-drop, and messages queued while reconnecting
 - [x] Forward a text, sticker, photo, video, or file from its right-click menu: pick a chat, and text or attachments wait in the composer until you press Send (a sticker is sent as soon as you pick)
 - [x] Rename a friend from conversation settings; the name is saved to your LINE account like a rename on your phone, and renames made on your phone show here too
+- [x] One search for chats, friends and messages in every chat (Ctrl+K, or Ctrl+Shift+F for messages only; saved history only, grouped by chat, hidden chats left out)
+- [x] Jump to the next or previous unread chat with Alt+Shift+Down/Up
 - [x] Remind me later from a message's right-click menu (in 1 hour, in 3 hours, or tomorrow at 9:00): a desktop notification opens the chat at that message, and reminders due while the app was closed show at the next sign-in
 - [x] [Safer text sends](docs/messaging-m0.md): unknown outcomes remain visible; check the destination before resending, with no automatic replay after timeouts
 
@@ -145,7 +147,6 @@ These are native LINE features this client does not provide. The experimental vo
 - [ ] Creating groups, leaving or deleting groups, removing members, renaming, changing group pictures, and invitation-link controls
 - [ ] Group Notes/posts and group album management
 - [ ] Sharing messages to other apps, forwarding several messages at once, multi-select actions, and pinning individual messages
-- [ ] Full-text search across all chats (search is per conversation and limited to saved history)
 - [ ] Per-chat backgrounds/themes, typing replies directly inside notifications, and message effects
 - [ ] Keep, Keep Memo, and saving messages to Keep
 - [ ] Official-account rich menus, buttons, and quick replies

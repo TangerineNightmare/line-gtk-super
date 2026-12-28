@@ -932,5 +932,14 @@
   "rename_friend_body": "この名前はあなたにだけ表示されます。LINE アカウントに保存されるため、ほかの端末にも反映されます。空欄にすると本人の名前に戻ります。",
   "rename_friend_save": "保存",
   "rename_friend_done": "{name} と表示されます",
-  "rename_friend_failed": "表示名を変更できませんでした。しばらくしてからもう一度お試しください。"
+  "rename_friend_failed": "表示名を変更できませんでした。しばらくしてからもう一度お試しください。",
+  "message_search_all_count": "{chats} 件のトークで {messages} 件見つかりました",
+  "message_search_all_range": "{chats} 件中 {start}〜{end} 件目のトーク・{messages} 件",
+  "message_search_no_results": "メッセージが見つかりません",
+  "search_everything": "検索",
+  "search_everything_no_results": "見つかりませんでした",
+  "search_everything_placeholder": "トーク、友だち、メッセージを検索",
+  "search_messages_more": "メッセージの結果をすべて表示",
+  "search_messages_searching": "メッセージを検索中…",
+  "search_saved_messages_hint": "この端末に保存されたメッセージを検索します。"
 }

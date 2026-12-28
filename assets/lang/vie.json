@@ -932,5 +932,14 @@
   "rename_friend_body": "Chỉ bạn thấy tên này. Tên được lưu vào tài khoản LINE của bạn nên các thiết bị khác cũng hiển thị. Để trống để dùng tên của chính họ.",
   "rename_friend_save": "Lưu",
   "rename_friend_done": "Đã hiển thị là {name}",
-  "rename_friend_failed": "Không thể đổi tên người bạn này. Hãy thử lại sau."
+  "rename_friend_failed": "Không thể đổi tên người bạn này. Hãy thử lại sau.",
+  "message_search_all_count": "{messages} kết quả trong {chats} cuộc trò chuyện",
+  "message_search_all_range": "Cuộc trò chuyện {start}–{end} trên {chats} · {messages} kết quả",
+  "message_search_no_results": "Không tìm thấy tin nhắn",
+  "search_everything": "Tìm kiếm",
+  "search_everything_no_results": "Không tìm thấy kết quả",
+  "search_everything_placeholder": "Tìm chat, bạn bè hoặc tin nhắn",
+  "search_messages_more": "Xem mọi kết quả tin nhắn",
+  "search_messages_searching": "Đang tìm tin nhắn…",
+  "search_saved_messages_hint": "Tìm trong tin nhắn đã lưu trên thiết bị này."
 }

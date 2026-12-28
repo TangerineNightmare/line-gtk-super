@@ -132,6 +132,8 @@ pub(super) struct AppState {
     pub album_btn: gtk::Button,
     pub message_search_btn: gtk::Button,
     pub message_search_ui: Rc<RefCell<Option<Rc<super::message_search::SearchUi>>>>,
+    pub global_search_btn: gtk::Button,
+    pub global_search_ui: Rc<RefCell<Option<Rc<super::global_search::GlobalSearchUi>>>>,
     pub shared_media_btn: gtk::Button,
     pub poll_create_btn: gtk::Button,
     pub conversation_settings_btn: gtk::Button,
@@ -307,6 +309,14 @@ pub(super) enum Pending {
         ui: std::rc::Weak<super::message_search::SearchUi>,
         generation: u64,
     },
+    GlobalSearch {
+        ui: std::rc::Weak<super::global_search::GlobalSearchUi>,
+        generation: u64,
+    },
+    GlobalSearchFriends {
+        ui: std::rc::Weak<super::global_search::GlobalSearchUi>,
+    },
+    GlobalSearchWarm,
     HistoryExport {
         ui: std::rc::Weak<super::history_export::ExportUi>,
     },
