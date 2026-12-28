@@ -56,6 +56,7 @@ mod sticker_image_editor;
 mod sticker_library;
 mod sticker_preview;
 mod translate;
+mod unread_nav;
 mod unread_sync;
 mod unsend;
 mod user_profile;
@@ -409,6 +410,7 @@ fn build_ui(
     wire_scroll_pin(&state);
     history::wire(&state);
     wire_notification_actions(&state);
+    unread_nav::wire(&state);
     resume_sync::wire(&state);
     sync_tray(&state);
     apply_close_behavior(&state);
