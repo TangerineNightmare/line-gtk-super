@@ -1,7 +1,8 @@
 //! "Export history": writes the history saved on this machine for one chat to
-//! a plain text file, in the layout of LINE's own "Save chat history" export:
-//! a line per day, then `time<TAB>sender<TAB>text` for each message. Media is
-//! written as a placeholder such as `[Photo]`; nothing is downloaded and
+//! a plain text file, in the layout of LINE's own "Save chat history" export
+//! (a line per day, then `time<TAB>sender<TAB>text` for each message), or to a
+//! CSV file for spreadsheets. Media is written as a placeholder such as
+//! `[Photo]` (in CSV, as its type); nothing is downloaded and
 //! nothing is fetched from LINE, so older messages that were never saved here
 //! are not in the file. The dialog says so before anything is written.
 
@@ -48,8 +49,10 @@ fn open(state: &AppState) {
         Some(&crate::i18n::t("history_export_reading")),
     );
     dialog.add_response("cancel", &crate::i18n::t("cancel"));
+    dialog.add_response("csv", &crate::i18n::t("history_export_save_csv"));
     dialog.add_response("save", &crate::i18n::t("history_export_save"));
     dialog.set_response_appearance("save", libadwaita::ResponseAppearance::Suggested);
+    dialog.set_response_enabled("csv", false);
     dialog.set_response_enabled("save", false);
     dialog.set_default_response(Some("save"));
     dialog.set_close_response("cancel");
@@ -63,10 +66,10 @@ fn open(state: &AppState) {
     let s = state.clone();
     // The dialog owns the export; closing it drops what was read.
     let owned = ui.clone();
-    dialog.connect_response(None, move |_, response| {
-        if response == "save" {
-            choose_file(&s, &owned);
-        }
+    dialog.connect_response(None, move |_, response| match response {
+        "save" => choose_file(&s, &owned, Format::Text),
+        "csv" => choose_file(&s, &owned, Format::Csv),
+        _ => {}
     });
     match state.sidecar.request(
         "export_chat_history",
@@ -123,21 +126,26 @@ pub(super) fn response(state: &AppState, ui: &Rc<ExportUi>, ok: bool, result: &s
         ),
     };
     dialog.set_body(&body);
+    dialog.set_response_enabled("csv", !messages.is_empty());
     dialog.set_response_enabled("save", !messages.is_empty());
     *ui.messages.borrow_mut() = messages;
 }
 
-fn choose_file(state: &AppState, ui: &Rc<ExportUi>) {
+fn choose_file(state: &AppState, ui: &Rc<ExportUi>, format: Format) {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some(&crate::i18n::t("history_export_filter")));
-    filter.add_mime_type("text/plain");
-    filter.add_suffix("txt");
+    filter.set_name(Some(&crate::i18n::t(format.filter_key())));
+    filter.add_mime_type(format.mime_type());
+    filter.add_suffix(format.extension());
     let filters = gio::ListStore::new::<gtk::FileFilter>();
     filters.append(&filter);
     let dialog = gtk::FileDialog::builder()
         .title(crate::i18n::t("history_export_title"))
         .modal(true)
-        .initial_name(file_name(&ui.chat_name, chrono::Local::now().date_naive()))
+        .initial_name(file_name(
+            &ui.chat_name,
+            chrono::Local::now().date_naive(),
+            format,
+        ))
         .filters(&filters)
         .default_filter(&filter)
         .build();
@@ -161,7 +169,7 @@ fn choose_file(state: &AppState, ui: &Rc<ExportUi>) {
             if s.self_mid.borrow().as_deref() != Some(ui.account.as_str()) {
                 return;
             }
-            let text = render(&s, &ui);
+            let text = render(&s, &ui, format);
             let count = ui.messages.borrow().len();
             let s = s.clone();
             glib::spawn_future_local(async move {
@@ -191,7 +199,7 @@ fn write_file(dest: &std::path::Path, text: &str) -> std::io::Result<()> {
     let name = dest
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "history.txt".into());
+        .unwrap_or_else(|| "history".into());
     let temp = dir.join(format!(".{name}.{}.part", std::process::id()));
     let result = (|| {
         let mut file = std::fs::OpenOptions::new()
@@ -208,25 +216,62 @@ fn write_file(dest: &std::path::Path, text: &str) -> std::io::Result<()> {
     result
 }
 
-/// The local calendar day of a LINE timestamp (ms or s), if it has one.
-fn day_key(ts_ms: i64) -> Option<chrono::NaiveDate> {
-    let secs = if ts_ms > 1_000_000_000_000 {
-        ts_ms / 1000
-    } else {
-        ts_ms
-    };
-    if secs <= 0 {
+/// The local time of a LINE timestamp in ms (cached messages may use s).
+fn local_message_time(timestamp: i64) -> Option<chrono::DateTime<chrono::Local>> {
+    if timestamp <= 0 {
         return None;
     }
-    chrono::DateTime::from_timestamp(secs, 0).map(|d| d.with_timezone(&chrono::Local).date_naive())
+    let time = if timestamp > 1_000_000_000_000 {
+        chrono::DateTime::from_timestamp_millis(timestamp)
+    } else {
+        chrono::DateTime::from_timestamp(timestamp, 0)
+    };
+    time.map(|time| time.with_timezone(&chrono::Local))
+}
+
+/// The local calendar day of a LINE timestamp, if it has one.
+fn day_key(timestamp: i64) -> Option<chrono::NaiveDate> {
+    local_message_time(timestamp).map(|time| time.date_naive())
 }
 
 fn day_label(day: chrono::NaiveDate) -> String {
     day.format(&crate::i18n::t("date_format")).to_string()
 }
 
+/// The two kinds of file an export can write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Format {
+    /// LINE's own text layout; the default.
+    Text,
+    /// One row per message, for spreadsheets.
+    Csv,
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Text => "txt",
+            Self::Csv => "csv",
+        }
+    }
+
+    fn mime_type(self) -> &'static str {
+        match self {
+            Self::Text => "text/plain",
+            Self::Csv => "text/csv",
+        }
+    }
+
+    fn filter_key(self) -> &'static str {
+        match self {
+            Self::Text => "history_export_filter",
+            Self::Csv => "history_export_filter_csv",
+        }
+    }
+}
+
 /// A suggested file name: the chat's name and today's date.
-pub(super) fn file_name(chat_name: &str, today: chrono::NaiveDate) -> String {
+pub(super) fn file_name(chat_name: &str, today: chrono::NaiveDate, format: Format) -> String {
     let name: String = chat_name
         .chars()
         .map(|c| if c == '/' || c.is_control() { ' ' } else { c })
@@ -237,19 +282,57 @@ pub(super) fn file_name(chat_name: &str, today: chrono::NaiveDate) -> String {
     let name: String = name.trim_start_matches('.').chars().take(80).collect();
     let name = name.trim();
     let name = if name.is_empty() { "LINE" } else { name };
-    format!("{name} - {}.txt", today.format("%Y-%m-%d"))
+    format!(
+        "{name} - {}.{}",
+        today.format("%Y-%m-%d"),
+        format.extension()
+    )
+}
+
+/// What a message holds, before it is written in either format.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Part {
+    /// The kind of message, such as "Photo"; for plain text, "Message".
+    pub kind: String,
+    /// The text, file name, place or description; may be empty.
+    pub detail: String,
+    /// Plain text: written as is rather than as `[kind] detail`.
+    pub plain: bool,
+}
+
+impl Part {
+    fn tagged(kind: String, detail: &str) -> Self {
+        Self {
+            kind,
+            detail: detail.trim().to_string(),
+            plain: false,
+        }
+    }
+
+    /// The text column of the .txt layout.
+    pub fn text(&self) -> String {
+        if self.plain {
+            self.detail.clone()
+        } else if self.detail.is_empty() {
+            format!("[{}]", self.kind)
+        } else {
+            format!("[{}] {}", self.kind, self.detail)
+        }
+    }
 }
 
 /// One message as the file writes it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Line {
-    pub day: Option<chrono::NaiveDate>,
+    /// Local time the message was sent.
+    pub at: Option<chrono::NaiveDateTime>,
+    /// That time in the interface's clock format.
     pub clock: String,
     pub sender: String,
-    pub text: String,
+    pub part: Part,
 }
 
-fn render(state: &AppState, ui: &ExportUi) -> String {
+fn render(state: &AppState, ui: &ExportUi, format: Format) -> String {
     let unsent = state.unsent_ids.borrow();
     let lines: Vec<Line> = ui
         .messages
@@ -257,15 +340,26 @@ fn render(state: &AppState, ui: &ExportUi) -> String {
         .iter()
         .map(|message| {
             let gone = unsent.contains(&(ui.account.clone(), message.id.clone()));
-            let (sender, text) = describe(state, message, gone);
+            let (sender, part) = describe(state, message, gone);
             Line {
-                day: day_key(message.created_time),
+                at: local_message_time(message.created_time).map(|time| time.naive_local()),
                 clock: messages::format_msg_time(message.created_time),
                 sender,
-                text,
+                part,
             }
         })
         .collect();
+    if format == Format::Csv {
+        let header = [
+            "history_export_csv_date",
+            "history_export_csv_time",
+            "history_export_csv_sender",
+            "history_export_csv_type",
+            "history_export_csv_content",
+        ]
+        .map(crate::i18n::t);
+        return format_csv(&header, &lines);
+    }
     let now = chrono::Local::now();
     let saved = format!(
         "{} {}",
@@ -280,10 +374,15 @@ fn render(state: &AppState, ui: &ExportUi) -> String {
     format_history(&header, &lines, &crate::i18n::t("date_format"))
 }
 
-/// The sender column and the text column of one message.
-fn describe(state: &AppState, message: &MessageInfo, unsent: bool) -> (String, String) {
+/// The sender column and the contents of one message.
+fn describe(state: &AppState, message: &MessageInfo, unsent: bool) -> (String, Part) {
     if let Some(event) = &message.chat_event {
-        return (String::new(), chat_events::text(state, event));
+        let part = Part {
+            kind: crate::i18n::t("history_export_event"),
+            detail: chat_events::text(state, event),
+            plain: true,
+        };
+        return (String::new(), part);
     }
     let sender = if message.mine {
         let me = state.self_display_name.borrow().trim().to_string();
@@ -296,16 +395,7 @@ fn describe(state: &AppState, message: &MessageInfo, unsent: bool) -> (String, S
         message_senders::name(state, &message.from)
     };
     let call = call_history::history_preview(message);
-    (sender, message_text(message, unsent, call))
-}
-
-fn tag(label: &str, detail: &str) -> String {
-    let detail = detail.trim();
-    if detail.is_empty() {
-        format!("[{label}]")
-    } else {
-        format!("[{label}] {detail}")
-    }
+    (sender, message_part(message, unsent, call))
 }
 
 /// Text the sidecar puts in place of a missing body, such as `[Image]`.
@@ -316,16 +406,16 @@ fn is_placeholder(text: &str, content_type: &str) -> bool {
         || text.eq_ignore_ascii_case(&format!("[{content_type}]"))
 }
 
-/// What the text column says for a message; `call` is the call record's own
-/// description, when there is one.
-pub(super) fn message_text(message: &MessageInfo, unsent: bool, call: Option<String>) -> String {
+/// What a message holds; `call` is the call record's own description, when
+/// there is one.
+pub(super) fn message_part(message: &MessageInfo, unsent: bool, call: Option<String>) -> Part {
     let t = crate::i18n::t;
     let kind = message.content_type.to_ascii_uppercase();
     if unsent || kind == "UNSENT" {
-        return tag(&t("message_unsent"), "");
+        return Part::tagged(t("message_unsent"), "");
     }
     if message.decryption_failed {
-        return tag(&t("history_export_encrypted"), "");
+        return Part::tagged(t("history_export_encrypted"), "");
     }
     let text = message.text.trim();
     let caption = if is_placeholder(text, &kind) {
@@ -334,12 +424,12 @@ pub(super) fn message_text(message: &MessageInfo, unsent: bool, call: Option<Str
         text
     };
     match kind.as_str() {
-        "IMAGE" => tag(&t("preview_photo"), caption),
-        "VIDEO" => tag(&t("preview_video"), caption),
-        "STICKER" => tag(&t("preview_sticker"), ""),
-        "AUDIO" => tag(&t("voice_message"), ""),
-        "FILE" => tag(
-            &t("preview_file"),
+        "IMAGE" => Part::tagged(t("preview_photo"), caption),
+        "VIDEO" => Part::tagged(t("preview_video"), caption),
+        "STICKER" => Part::tagged(t("preview_sticker"), ""),
+        "AUDIO" => Part::tagged(t("voice_message"), ""),
+        "FILE" => Part::tagged(
+            t("preview_file"),
             message.file_name.as_deref().unwrap_or(caption),
         ),
         "LOCATION" => {
@@ -350,8 +440,8 @@ pub(super) fn message_text(message: &MessageInfo, unsent: bool, call: Option<Str
                     .collect::<Vec<_>>()
                     .join(", ")
             });
-            tag(
-                &t("location"),
+            Part::tagged(
+                t("location"),
                 if place.is_empty() {
                     caption
                 } else {
@@ -359,7 +449,7 @@ pub(super) fn message_text(message: &MessageInfo, unsent: bool, call: Option<Str
                 },
             )
         }
-        "CALL" => tag(&call.unwrap_or_else(|| t("history_export_call")), ""),
+        "CALL" => Part::tagged(call.unwrap_or_else(|| t("history_export_call")), ""),
         "FLEX" => {
             let alt = message
                 .flex
@@ -367,10 +457,14 @@ pub(super) fn message_text(message: &MessageInfo, unsent: bool, call: Option<Str
                 .map(|flex| flex.alt_text.trim())
                 .filter(|alt| !alt.is_empty())
                 .unwrap_or(caption);
-            tag(&t("preview_flex"), alt)
+            Part::tagged(t("preview_flex"), alt)
         }
-        _ if !caption.is_empty() => text.replace("\r\n", "\n"),
-        _ => tag(&t("preview_message"), ""),
+        _ if !caption.is_empty() => Part {
+            kind: t("preview_message"),
+            detail: text.replace("\r\n", "\n"),
+            plain: true,
+        },
+        _ => Part::tagged(t("preview_message"), ""),
     }
 }
 
@@ -385,8 +479,9 @@ pub(super) fn format_history(header: &[String], lines: &[Line], date_format: &st
     }
     let mut day = None;
     for line in lines {
-        if line.day.is_some() && line.day != day {
-            day = line.day;
+        let this_day = line.at.map(|at| at.date());
+        if this_day.is_some() && this_day != day {
+            day = this_day;
             out.push('\n');
             if let Some(day) = day {
                 out.push_str(&day.format(date_format).to_string());
@@ -394,10 +489,11 @@ pub(super) fn format_history(header: &[String], lines: &[Line], date_format: &st
             out.push('\n');
         }
         let one_line = |text: &str| text.replace(['\t', '\n', '\r'], " ");
-        let text = if line.text.contains('\n') {
-            format!("\"{}\"", line.text.replace('\t', " ").replace('"', "\"\""))
+        let text = line.part.text();
+        let text = if text.contains('\n') {
+            format!("\"{}\"", text.replace('\t', " ").replace('"', "\"\""))
         } else {
-            one_line(&line.text)
+            one_line(&text)
         };
         out.push_str(&format!(
             "{}\t{}\t{}\n",
@@ -409,20 +505,81 @@ pub(super) fn format_history(header: &[String], lines: &[Line], date_format: &st
     out
 }
 
+/// One CSV field. Quoted when it holds a comma, quote or line break, with `"`
+/// doubled. Text that a spreadsheet would run as a formula (starting with
+/// `=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading `'`, since
+/// messages come from other people.
+fn csv_field(value: &str) -> String {
+    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value
+    }
+}
+
+/// One row per message: date (YYYY-MM-DD), time (HH:MM:SS), sender, kind
+/// and content, in UTF-8 with a byte-order mark and CRLF rows, which is what
+/// Excel needs to show non-Latin text correctly.
+pub(super) fn format_csv(header: &[String], lines: &[Line]) -> String {
+    let mut out = String::from("\u{feff}");
+    let row = |out: &mut String, fields: &[&str]| {
+        let fields: Vec<String> = fields.iter().map(|field| csv_field(field)).collect();
+        out.push_str(&fields.join(","));
+        out.push_str("\r\n");
+    };
+    let header: Vec<&str> = header.iter().map(String::as_str).collect();
+    row(&mut out, &header);
+    for line in lines {
+        let date = line
+            .at
+            .map(|at| at.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
+        let time = line
+            .at
+            .map(|at| at.format("%H:%M:%S").to_string())
+            .unwrap_or_default();
+        row(
+            &mut out,
+            &[
+                date.as_str(),
+                time.as_str(),
+                line.sender.as_str(),
+                line.part.kind.as_str(),
+                line.part.detail.as_str(),
+            ],
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn day(d: u32) -> Option<chrono::NaiveDate> {
-        chrono::NaiveDate::from_ymd_opt(2026, 12, d)
+    fn at(d: u32, h: u32, m: u32) -> Option<chrono::NaiveDateTime> {
+        chrono::NaiveDate::from_ymd_opt(2026, 12, d).and_then(|day| day.and_hms_opt(h, m, 0))
     }
 
-    fn line(d: u32, clock: &str, sender: &str, text: &str) -> Line {
+    fn line(d: u32, clock: &str, sender: &str, part: Part) -> Line {
+        let (h, m) = clock.split_once(':').unwrap();
         Line {
-            day: day(d),
+            at: at(d, h.parse().unwrap(), m.parse().unwrap()),
             clock: clock.into(),
             sender: sender.into(),
-            text: text.into(),
+            part,
+        }
+    }
+
+    fn plain(text: &str) -> Part {
+        Part {
+            kind: "Message".into(),
+            detail: text.into(),
+            plain: true,
         }
     }
 
@@ -432,9 +589,9 @@ mod tests {
         let text = format_history(
             &header,
             &[
-                line(21, "09:15", "An", "hello"),
-                line(21, "09:16", "Me\tx", "two\nlines \"quoted\""),
-                line(22, "08:00", "", "An joined"),
+                line(21, "09:15", "An", plain("hello")),
+                line(21, "09:16", "Me\tx", plain("two\nlines \"quoted\"")),
+                line(22, "08:00", "", plain("An joined")),
             ],
             "%d/%m/%Y",
         );
@@ -447,8 +604,29 @@ mod tests {
 
     #[test]
     fn tabs_in_one_line_text_never_add_a_column() {
-        let text = format_history(&[], &[line(1, "1:00", "A", "a\tb")], "%d");
+        let text = format_history(&[], &[line(1, "1:00", "A", plain("a\tb"))], "%d");
         assert_eq!(text, "\n01\n1:00\tA\ta b\n");
+    }
+
+    #[test]
+    fn csv_rows_are_quoted_and_open_in_excel() {
+        let header = ["Date", "Time", "Sender", "Type", "Content"].map(String::from);
+        let photo = Part::tagged("Photo".into(), "");
+        let text = format_csv(
+            &header,
+            &[
+                line(21, "09:05", "Lê, An", plain("say \"hi\"\nbye")),
+                line(21, "09:06", "Me", photo),
+                line(22, "10:00", "@bot", plain("=SUM(A1)")),
+            ],
+        );
+        assert_eq!(
+            text,
+            "\u{feff}Date,Time,Sender,Type,Content\r\n\
+             2026-12-21,09:05:00,\"Lê, An\",Message,\"say \"\"hi\"\"\nbye\"\r\n\
+             2026-12-21,09:06:00,Me,Photo,\r\n\
+             2026-12-22,10:00:00,'@bot,Message,'=SUM(A1)\r\n"
+        );
     }
 
     fn message(kind: &str, text: &str) -> MessageInfo {
@@ -461,26 +639,28 @@ mod tests {
     #[test]
     fn media_is_written_as_a_placeholder() {
         let t = crate::i18n::t;
+        let photo = message_part(&message("IMAGE", "[Image]"), false, None);
+        assert_eq!(photo.text(), format!("[{}]", t("preview_photo")));
         assert_eq!(
-            message_text(&message("IMAGE", "[Image]"), false, None),
-            format!("[{}]", t("preview_photo"))
+            (photo.kind, photo.detail),
+            (t("preview_photo"), String::new())
         );
         assert_eq!(
-            message_text(&message("STICKER", "[Sticker]"), false, None),
+            message_part(&message("STICKER", "[Sticker]"), false, None).text(),
             format!("[{}]", t("preview_sticker"))
         );
         let mut file = message("FILE", "[FILE]");
         file.file_name = Some("report.pdf".into());
+        let file = message_part(&file, false, None);
+        assert_eq!(file.text(), format!("[{}] report.pdf", t("preview_file")));
+        assert_eq!(file.detail, "report.pdf");
         assert_eq!(
-            message_text(&file, false, None),
-            format!("[{}] report.pdf", t("preview_file"))
-        );
-        assert_eq!(
-            message_text(
+            message_part(
                 &message("CALL", ""),
                 false,
                 Some("Voice call · 1:02".into())
-            ),
+            )
+            .text(),
             "[Voice call · 1:02]"
         );
     }
@@ -489,17 +669,17 @@ mod tests {
     fn text_unsent_and_undecryptable_messages() {
         let t = crate::i18n::t;
         assert_eq!(
-            message_text(&message("NONE", "hi\r\nthere"), false, None),
+            message_part(&message("NONE", "hi\r\nthere"), false, None).text(),
             "hi\nthere"
         );
         assert_eq!(
-            message_text(&message("NONE", "hi"), true, None),
+            message_part(&message("NONE", "hi"), true, None).text(),
             format!("[{}]", t("message_unsent"))
         );
         let mut locked = message("NONE", "");
         locked.decryption_failed = true;
         assert_eq!(
-            message_text(&locked, false, None),
+            message_part(&locked, false, None).text(),
             format!("[{}]", t("history_export_encrypted"))
         );
     }
@@ -508,10 +688,20 @@ mod tests {
     fn file_names_are_safe_and_dated() {
         let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
         assert_eq!(
-            file_name("Nhóm / bạn\n", today),
+            file_name("Nhóm / bạn\n", today, Format::Text),
             "Nhóm bạn - 2026-12-28.txt"
         );
-        assert_eq!(file_name("..", today), "LINE - 2026-12-28.txt");
-        assert_eq!(file_name(&"a".repeat(200), today).len(), 80 + 17);
+        assert_eq!(
+            file_name("Nhóm", today, Format::Csv),
+            "Nhóm - 2026-12-28.csv"
+        );
+        assert_eq!(
+            file_name("..", today, Format::Text),
+            "LINE - 2026-12-28.txt"
+        );
+        assert_eq!(
+            file_name(&"a".repeat(200), today, Format::Text).len(),
+            80 + 17
+        );
     }
 }

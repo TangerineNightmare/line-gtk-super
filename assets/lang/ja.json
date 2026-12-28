@@ -896,5 +896,13 @@
   "history_export_saved_at": "保存日時: {time}",
   "history_export_note": "このコンピューターに保存されている {n} 件のメッセージのみを含みます。",
   "history_export_encrypted": "復号できませんでした",
-  "history_export_call": "通話"
+  "history_export_call": "通話",
+  "history_export_save_csv": ".csv で保存…",
+  "history_export_filter_csv": "CSV ファイル",
+  "history_export_event": "グループのお知らせ",
+  "history_export_csv_date": "日付",
+  "history_export_csv_time": "時刻",
+  "history_export_csv_sender": "送信者",
+  "history_export_csv_type": "種類",
+  "history_export_csv_content": "内容"
 }

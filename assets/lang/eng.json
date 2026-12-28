@@ -896,5 +896,13 @@
   "history_export_saved_at": "Saved: {time}",
   "history_export_note": "Only the {n} messages saved on this computer are included.",
   "history_export_encrypted": "Couldn't decrypt",
-  "history_export_call": "Call"
+  "history_export_call": "Call",
+  "history_export_save_csv": "Save as .csv…",
+  "history_export_filter_csv": "CSV files",
+  "history_export_event": "Group event",
+  "history_export_csv_date": "Date",
+  "history_export_csv_time": "Time",
+  "history_export_csv_sender": "Sender",
+  "history_export_csv_type": "Type",
+  "history_export_csv_content": "Content"
 }

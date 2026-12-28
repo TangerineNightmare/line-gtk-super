@@ -31,7 +31,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Chèn emoji Unicode và hiển thị emoji LINE nhận được trong nội dung
 - [x] Poll LINE gốc: xem, bình chọn và tạo poll văn bản với nhiều lựa chọn, ẩn danh, cho thành viên thêm lựa chọn và hạn chót
 - [x] Tìm tin nhắn trong cuộc trò chuyện trên lịch sử đã lưu, 50 kết quả mỗi trang, nhảy đến tin
-- [x] Xuất lịch sử đã lưu của một cuộc trò chuyện ra tệp .txt từ menu cuộc trò chuyện (**Xuất lịch sử…**), bố cục giống bản xuất của LINE; ảnh, nhãn dán và tệp được ghi thành [Ảnh], [Nhãn dán], [Tệp], và chỉ gồm tin đã lưu trên máy này
+- [x] Xuất lịch sử đã lưu của một cuộc trò chuyện ra tệp .txt có bố cục giống bản xuất của LINE, hoặc tệp .csv để mở bằng bảng tính, từ menu cuộc trò chuyện (**Xuất lịch sử…**); ảnh, nhãn dán và tệp được ghi thành [Ảnh], [Nhãn dán], [Tệp], và chỉ gồm tin đã lưu trên máy này
 - [x] Lọc cuộc trò chuyện, tìm theo tên/bản xem trước, ghim, ẩn, chặn, tắt tiếng và lưu theo tài khoản
 - [x] Tạm dừng đã đọc toàn cục hoặc theo liên hệ, đánh dấu đã đọc đến hiện tại và đồng bộ chưa đọc từ thiết bị khác
 - [x] Bản nháp, xem trước tệp đính kèm, dán và kéo thả, và xếp tin nhắn chờ khi mất kết nối
