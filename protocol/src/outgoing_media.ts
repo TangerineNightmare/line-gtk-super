@@ -6,6 +6,7 @@ import {
   recreateGroupKey,
 } from "./group_key_recovery.ts";
 import { createHash } from "node:crypto";
+import { isE2EEUnsupported } from "./message_send.ts";
 
 type Json = Record<string, unknown>;
 
@@ -424,6 +425,14 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     const edata = new Blob([encryptedData as any]);
     const tempId = "reqid-" + crypto.randomUUID();
     const mediaName = opts.filename || `line.${ext}`;
+    // Seal the envelope before uploading. A peer without Letter Sealing fails
+    // here with "Not support E2EE", before any bytes leave, and the caller
+    // sends plain instead.
+    const firstChunks = await e2ee.encryptE2EEMessage(
+      opts.to,
+      { keyMaterial, fileName: mediaName },
+      contentTypeNum,
+    );
     report(0.35, "Uploading…");
     const { objId } = await obs.uploadObjectForService({
       data: edata,
@@ -497,9 +506,8 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     ) {
       meta.DURATION = String(Math.max(1, Math.round(opts.durationMs)));
     }
-    if (oType === "file") {
-      meta.FILE_NAME = opts.filename;
-    }
+    // The file name travels inside the sealed envelope only, as the LINE apps
+    // send it; a plain FILE_NAME would show it to LINE's servers.
     if (oType === "image" || oType === "gif") {
       meta.MEDIA_CONTENT_INFO = JSON.stringify({
         category: "original",
@@ -513,11 +521,13 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       report(0.78, "Sending…");
       // Fetch the current group key on each encryption. If membership changed
       // during the send, recreate the key and rebuild only the envelope.
-      const chunks = await e2ee.encryptE2EEMessage(
-        opts.to,
-        { keyMaterial, fileName: mediaName },
-        contentTypeNum,
-      );
+      const chunks = attempt === 0
+        ? firstChunks
+        : await e2ee.encryptE2EEMessage(
+          opts.to,
+          { keyMaterial, fileName: mediaName },
+          contentTypeNum,
+        );
       report(0.92, "Finishing…");
       try {
         return await client.base.talk.sendMessage({
@@ -615,19 +625,28 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       let sent:
         | { id?: unknown; createdTime?: unknown; contentType?: unknown }
         | null = null;
-      if (supportsE2EEMedia(chatMid)) {
+      let plain = !supportsE2EEMedia(chatMid);
+      if (!plain) {
         // A timeout may arrive after LINE accepted the message. Starting a
         // second upload here can send a duplicate, so propagate uncertain errors.
-        sent = await sendE2EEMedia({
-          to: chatMid,
-          oType,
-          data: blob,
-          filename: name,
-          durationMs: dur,
-          preview,
-          onProgress: report,
-        });
-      } else {
+        try {
+          sent = await sendE2EEMedia({
+            to: chatMid,
+            oType,
+            data: blob,
+            filename: name,
+            durationMs: dur,
+            preview,
+            onProgress: report,
+          });
+        } catch (error) {
+          // Raised before the upload, so nothing has been sent yet. Official
+          // Accounts and users without Letter Sealing take plain media.
+          if (!isE2EEUnsupported(error)) throw error;
+          plain = true;
+        }
+      }
+      if (plain) {
         try {
           report(0.4, "Uploading…");
           const up = await client.base.obs.uploadObjTalk(
