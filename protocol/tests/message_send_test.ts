@@ -190,3 +190,97 @@ Deno.test("session fetch gate survives a concurrent download wrapper and its res
   );
   assertEquals(calls, 2);
 });
+
+Deno.test("users and groups are sealed from the first attempt", async () => {
+  const attempts: boolean[] = [];
+  const result = await sendTextSafely({
+    check: () => {},
+    encryptFirst: true,
+    prepare: (encrypted) => Promise.resolve(encrypted),
+    sending: () => {},
+    submit: (encrypted) => {
+      attempts.push(encrypted);
+      return Promise.resolve({ id: "9007199254740993123" });
+    },
+  });
+  assertEquals(attempts, [true]);
+  assertEquals(result.state, "succeeded");
+});
+
+Deno.test("a peer without Letter Sealing gets plain text, decided before sending", async () => {
+  const prepared: boolean[] = [];
+  const attempts: boolean[] = [];
+  const result = await sendTextSafely({
+    check: () => {},
+    encryptFirst: true,
+    prepare: (encrypted) => {
+      prepared.push(encrypted);
+      return encrypted
+        ? Promise.reject(new InternalError("Not support E2EE", "u-peer"))
+        : Promise.resolve(encrypted);
+    },
+    sending: () => {},
+    submit: (encrypted) => {
+      attempts.push(encrypted);
+      return Promise.resolve({ id: "9007199254740993123" });
+    },
+  });
+  assertEquals(prepared, [true, false]);
+  assertEquals(attempts, [false]);
+  assertEquals(result.state, "succeeded");
+});
+
+for (const code of [98, "98", "E2EE_RETRY_PLAIN"]) {
+  Deno.test(`decoded plain rejection ${code} permits exactly one plain send`, async () => {
+    const attempts: boolean[] = [];
+    const result = await sendTextSafely({
+      check: () => {},
+      encryptFirst: true,
+      prepare: (encrypted) => Promise.resolve(encrypted),
+      sending: () => {},
+      submit: (encrypted) => {
+        attempts.push(encrypted);
+        return attempts.length === 1
+          ? Promise.reject(rejection(code))
+          : Promise.reject(rejection(code));
+      },
+    });
+    assertEquals(attempts, [true, false]);
+    assertEquals(result.state, "failed");
+  });
+}
+
+Deno.test("missing own keys never fall back to plain text", async () => {
+  let sends = 0;
+  const result = await sendTextSafely({
+    check: () => {},
+    encryptFirst: true,
+    prepare: (encrypted) =>
+      encrypted
+        ? Promise.reject(new InternalError("NoE2EEKey", "import keys"))
+        : Promise.resolve(encrypted),
+    sending: () => {},
+    submit: () => {
+      sends++;
+      return Promise.resolve({ id: "1" });
+    },
+  });
+  assertEquals(result.state, "failed");
+  assertEquals(sends, 0);
+});
+
+Deno.test("a sealed send that times out is never resent in plain", async () => {
+  const attempts: boolean[] = [];
+  const result = await sendTextSafely({
+    check: () => {},
+    encryptFirst: true,
+    prepare: (encrypted) => Promise.resolve(encrypted),
+    sending: () => {},
+    submit: (encrypted) => {
+      attempts.push(encrypted);
+      return Promise.reject(new DOMException("late", "TimeoutError"));
+    },
+  });
+  assertEquals(attempts, [true]);
+  assertEquals(result.state, "unknown");
+});

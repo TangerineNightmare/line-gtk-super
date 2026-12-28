@@ -121,6 +121,11 @@ export function isDefiniteSendRejection(error: unknown): boolean {
   return code !== null && rejected.has(code);
 }
 
+/** LINE's key negotiation says the peer cannot take Letter Sealing. */
+export function isE2EEUnsupported(error: unknown): boolean {
+  return error instanceof InternalError && error.type === "Not support E2EE";
+}
+
 /** Separate preparation from submission, so session/cancel checks precede POST. */
 export async function sendTextSafely<T>(runtime: {
   check: () => void;
@@ -128,9 +133,12 @@ export async function sendTextSafely<T>(runtime: {
   submit: (prepared: T) => Promise<unknown>;
   sending: () => void;
   repairGroupKey?: () => Promise<void>;
+  /** Seal from the first attempt, as the LINE apps do. */
+  encryptFirst?: boolean;
 }): Promise<SendOutcome> {
-  let encrypted = false;
+  let encrypted = runtime.encryptFirst ?? false;
   let repaired = false;
+  let downgraded = false;
   for (;;) {
     let prepared: T;
     try {
@@ -138,6 +146,12 @@ export async function sendTextSafely<T>(runtime: {
       prepared = await runtime.prepare(encrypted);
       runtime.check();
     } catch (error) {
+      // Nothing was sent yet: a peer without Letter Sealing gets plain text.
+      if (encrypted && !downgraded && isE2EEUnsupported(error)) {
+        encrypted = false;
+        downgraded = true;
+        continue;
+      }
       const reason = error instanceof Error ? error.message : "";
       return {
         state: reason === "operation_cancelled" ? "cancelled" : "failed",
@@ -184,6 +198,15 @@ export async function sendTextSafely<T>(runtime: {
       const code = rejectionCode(error);
       if (!encrypted && ["82", "E2EE_RETRY_ENCRYPT"].includes(code ?? "")) {
         encrypted = true;
+        continue;
+      }
+      // A decoded rejection, so the sealed message was not posted.
+      if (
+        encrypted && !downgraded &&
+        ["98", "E2EE_RETRY_PLAIN"].includes(code ?? "")
+      ) {
+        encrypted = false;
+        downgraded = true;
         continue;
       }
       if (
@@ -255,6 +278,9 @@ export function sendText(
   return sendTextSafely({
     check,
     sending,
+    // Users and groups take Letter Sealing; never post their text in plain
+    // first. Other chat types keep the plain-then-sealed negotiation.
+    encryptFirst: /^[uc]/.test(payload.chatMid),
     prepare: async (encrypted) => {
       const chunks = encrypted
         ? await base.e2ee.encryptE2EEMessage(
