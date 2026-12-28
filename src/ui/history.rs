@@ -1282,7 +1282,7 @@ fn settle_after_model_change(state: &AppState) {
 
 #[cfg(test)]
 #[path = "history_test.rs"]
-mod integration_tests;
+pub(super) mod integration_tests;
 
 #[cfg(test)]
 #[path = "history_scroll_test.rs"]

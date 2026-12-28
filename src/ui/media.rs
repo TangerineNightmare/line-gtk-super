@@ -166,7 +166,11 @@ pub(super) fn request_media_download(state: &AppState, msg: &MessageInfo, action
         return;
     }
     // Copying must use the full-size image, never the chat thumbnail.
-    let for_viewer = matches!(action, "copy_image" | "save_as_dialog" | "show_folder");
+    // Forwarding also needs the original attachment.
+    let for_viewer = matches!(
+        action,
+        "copy_image" | "save_as_dialog" | "show_folder" | "forward"
+    );
     if let Some(path) = local_media_path(&msg, for_viewer) {
         finish_media_action(
             state,
@@ -260,6 +264,7 @@ pub(super) fn finish_media_action(
     match action {
         "show_folder" => show_in_folder(path),
         "copy_image" => copy_image_to_clipboard(state, path),
+        "forward" => super::message_forward::media_ready(state, path, suggest_name, content_type),
         "save_dialog" => save_media_as(state, path, suggest_name, content_type),
         // Always asks where to save, even when downloads go to a fixed folder.
         "save_as_dialog" => save_media_as_for(
@@ -1440,6 +1445,8 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
                     file_path: Some(path_str),
                     duration_ms: None,
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to: None,

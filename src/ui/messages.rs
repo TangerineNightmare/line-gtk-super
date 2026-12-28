@@ -1445,6 +1445,8 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         file_path: Some(path.to_string()),
         duration_ms,
         flex: None,
+        sticker_id: None,
+        sticker_package_id: None,
         call_history: None,
         decryption_failed: false,
         reply_to: None,

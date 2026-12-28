@@ -904,5 +904,12 @@
   "history_export_csv_time": "時刻",
   "history_export_csv_sender": "送信者",
   "history_export_csv_type": "種類",
-  "history_export_csv_content": "内容"
+  "history_export_csv_content": "内容",
+  "forward_message": "転送",
+  "forward_title": "転送先",
+  "forward_sticker_sends_now": "スタンプ：トークを選ぶとすぐに送信されます",
+  "forward_text_ready": "{chat} の入力欄にメッセージを入れました。準備ができたら送信してください。",
+  "forward_failed": "転送するファイルを準備できませんでした：{error}",
+  "search_chats": "トークを検索",
+  "open_files_staged": "{chat} の添付ファイルに追加しました。準備ができたら送信してください。"
 }

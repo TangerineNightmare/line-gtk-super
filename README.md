@@ -92,6 +92,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Chat filters, name/preview search, pinning, hiding, blocking, muting, and per-account persistence
 - [x] Read-receipt pause globally or per contact, mark read up to now, and unread sync from other devices
 - [x] Drafts, attachment previews, paste and drag-and-drop, and messages queued while reconnecting
+- [x] Forward a text, sticker, photo, video, or file from its right-click menu: pick a chat, and text or attachments wait in the composer until you press Send (a sticker is sent as soon as you pick)
 - [x] [Safer text sends](docs/messaging-m0.md): unknown outcomes remain visible; check the destination before resending, with no automatic replay after timeouts
 
 **Stickers and emoji**
@@ -141,7 +142,7 @@ These are native LINE features this client does not provide. The experimental vo
 
 - [ ] Creating groups, leaving or deleting groups, removing members, renaming, changing group pictures, and invitation-link controls
 - [ ] Group Notes/posts and group album management
-- [ ] Forwarding and sharing messages, multi-select actions, and pinning individual messages
+- [ ] Sharing messages to other apps, forwarding several messages at once, multi-select actions, and pinning individual messages
 - [ ] Full-text search across all chats (search is per conversation and limited to saved history)
 - [ ] Per-chat backgrounds/themes, typing replies directly inside notifications, and message effects
 - [ ] Keep, Keep Memo, and saving messages to Keep

@@ -371,7 +371,7 @@ fn preview_arrow(window: &gtk::Window, icon: &str) -> gtk::Button {
     .unwrap()
 }
 
-pub(super) fn settle() {
+pub(in crate::ui) fn settle() {
     let context = glib::MainContext::default();
     let until = Instant::now() + Duration::from_millis(250);
     while Instant::now() < until {
@@ -460,7 +460,7 @@ fn screenshot(state: &AppState, path: &std::path::Path) {
     renderer.unrealize();
 }
 
-pub(super) fn fixture_state(tag: &str) -> (AppState, std::path::PathBuf) {
+pub(in crate::ui) fn fixture_state(tag: &str) -> (AppState, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     libadwaita::init().unwrap();
     let root = std::env::temp_dir().join(format!("linegtk-history-{tag}-{}", std::process::id()));

@@ -831,5 +831,12 @@
   "history_export_csv_time": "เวลา",
   "history_export_csv_sender": "ผู้ส่ง",
   "history_export_csv_type": "ประเภท",
-  "history_export_csv_content": "เนื้อหา"
+  "history_export_csv_content": "เนื้อหา",
+  "forward_message": "ส่งต่อ",
+  "forward_title": "ส่งต่อไปยัง",
+  "forward_sticker_sends_now": "สติกเกอร์: ส่งทันทีเมื่อคุณเลือกแชท",
+  "forward_text_ready": "ข้อความอยู่ในช่องพิมพ์ของ {chat} แล้ว กดส่งเมื่อพร้อม",
+  "forward_failed": "เตรียมไฟล์เพื่อส่งต่อไม่ได้: {error}",
+  "search_chats": "ค้นหาแชท",
+  "open_files_staged": "เพิ่มในไฟล์แนบของ {chat} แล้ว กดส่งเมื่อพร้อม"
 }

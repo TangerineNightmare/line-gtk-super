@@ -904,5 +904,12 @@
   "history_export_csv_time": "Giờ",
   "history_export_csv_sender": "Người gửi",
   "history_export_csv_type": "Loại",
-  "history_export_csv_content": "Nội dung"
+  "history_export_csv_content": "Nội dung",
+  "forward_message": "Chuyển tiếp",
+  "forward_title": "Chuyển tiếp tới",
+  "forward_sticker_sends_now": "Nhãn dán: gửi ngay khi bạn chọn cuộc trò chuyện",
+  "forward_text_ready": "Tin nhắn đã nằm trong ô soạn tin nhắn của {chat}. Bấm Gửi khi sẵn sàng.",
+  "forward_failed": "Không chuẩn bị được tệp để chuyển tiếp: {error}",
+  "search_chats": "Tìm cuộc trò chuyện",
+  "open_files_staged": "Đã thêm vào tệp đính kèm trong {chat}. Bấm Gửi khi sẵn sàng."
 }

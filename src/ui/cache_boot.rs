@@ -320,6 +320,8 @@ fn placeholder(item: &Queued) -> MessageInfo {
         file_path: None,
         duration_ms: None,
         flex: None,
+        sticker_id: None,
+        sticker_package_id: None,
         call_history: None,
         decryption_failed: false,
         reply_to: item.reply_to.clone(),

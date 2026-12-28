@@ -307,6 +307,11 @@ pub struct MessageInfo {
     pub call_history: Option<CallHistory>,
     #[serde(default)]
     pub flex: Option<FlexInfo>,
+    /// LINE's sticker id, kept so a sticker can be sent again (forwarding).
+    #[serde(rename = "stickerId", default)]
+    pub sticker_id: Option<String>,
+    #[serde(rename = "stickerPackageId", default)]
+    pub sticker_package_id: Option<String>,
 }
 
 /// A persisted attachment or URL discovered in one conversation.
