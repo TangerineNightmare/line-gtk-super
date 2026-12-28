@@ -21,6 +21,38 @@ export function videoContainer(bytes: Uint8Array): "mp4" | "webm" | null {
   return null;
 }
 
+const utf8 = new TextEncoder();
+
+/**
+ * The file name LINE shows the recipient. The UI sends a copy from its own
+ * cache, whose name is made for the cache, so it passes the name the person
+ * picked; that name wins over the copy's.
+ */
+export function outgoingFileName(
+  filePath: string,
+  requested?: string | null,
+): string {
+  const fallback = filePath.split("/").pop() || "file.bin";
+  const picked = (requested ?? "").split(/[\\/]/).pop() ?? "";
+  // deno-lint-ignore no-control-regex
+  const stripped = picked.replace(/[\u0000-\u001f\u007f]/g, "");
+  const clean = stripped.trim().normalize("NFC");
+  if (!clean || clean === "." || clean === "..") return fallback;
+  return fitFileName(clean, 200);
+}
+
+/** Shortens a name to `maxBytes` of UTF-8, keeping a short extension. */
+function fitFileName(name: string, maxBytes: number): string {
+  if (utf8.encode(name).length <= maxBytes) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
+  const stem = [...name.slice(0, name.length - ext.length)];
+  while (stem.length && utf8.encode(stem.join("") + ext).length > maxBytes) {
+    stem.pop();
+  }
+  return (stem.join("") || "file") + ext;
+}
+
 async function cachedVideo(path: string): Promise<boolean> {
   try {
     const file = await Deno.open(path);
@@ -303,6 +335,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     messageId: string,
     filePath: string,
     oType: MediaOType,
+    fileName: string,
   ): Promise<
     {
       imagePath: string | null;
@@ -339,8 +372,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
         return { imagePath: thumb, audioPath: null, filePath: vdest };
       }
       // Generic file: keep a copy for re-open.
-      const name = filePath.split("/").pop() || "file.bin";
-      const dest = join(mediaDir, cacheFileName(messageId, name));
+      const dest = join(mediaDir, cacheFileName(messageId, fileName));
       await Deno.writeFile(dest, data);
       return { imagePath: null, audioPath: null, filePath: dest };
     } catch (e) {
@@ -555,6 +587,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     filePath: string,
     oTypeRaw?: string,
     durationMs?: number,
+    fileName?: string,
   ) {
     const client = runtime.getClient();
     if (!client) {
@@ -592,7 +625,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
         reportDone(0, "");
         return;
       }
-      const name = filePath.split("/").pop() || "file.bin";
+      const name = outgoingFileName(filePath, fileName);
       const oType = normalizeMediaOType(oTypeRaw ?? "auto", name);
       if (oType === "audio" && data.length < 1024) {
         fail(id, "audio_file_too_small");
@@ -702,7 +735,12 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       const ct = mediaContentType(oType);
       const messageId = String(sent?.id ?? Date.now());
       report(0.96, "Caching…");
-      const cached = await cacheOutgoingMedia(messageId, filePath, oType);
+      const cached = await cacheOutgoingMedia(
+        messageId,
+        filePath,
+        oType,
+        name,
+      );
       const message = {
         ...sentMessagePayload(sent, chatMid, mediaPreviewText(oType, name)),
         id: messageId,

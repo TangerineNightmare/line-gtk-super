@@ -339,12 +339,11 @@ pub(super) fn try_send_local_media_path(state: &AppState, path: PathBuf) -> bool
     let path_str = cached.to_string_lossy().to_string();
     let file_name = path
         .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file")
-        .to_string();
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_string());
     match state
         .sidecar
-        .send_media(&chat_mid, &path_str, o_type, duration_ms)
+        .send_media(&chat_mid, &path_str, o_type, duration_ms, Some(&file_name))
     {
         Ok(id) => {
             let (content_type, text, image_path, audio_path, file_path) = match o_type {
