@@ -880,5 +880,21 @@
   "location_unavailable": "Location coordinates are unavailable",
   "open_map": "Open in Google Maps",
   "copy_message_urls": "Copy links",
-  "media_save_as_dialog": "Save as…"
+  "media_save_as_dialog": "Save as…",
+  "history_export_menu": "Export history…",
+  "history_export_title": "Export chat history",
+  "history_export_reading": "Reading the history saved on this computer…",
+  "history_export_save": "Save as .txt…",
+  "history_export_failed": "Couldn't read the saved history. Try again later.",
+  "history_export_empty": "Nothing from {chat} is saved on this computer yet, so there is nothing to export.",
+  "history_export_ready": "{n} messages from {chat} are saved on this computer, from {from} to {to}. Older messages that were never loaded here are not included. Photos, stickers and files are written as [Photo], [Sticker] and [File].",
+  "history_export_ready_undated": "{n} messages from {chat} are saved on this computer. Older messages that were never loaded here are not included. Photos, stickers and files are written as [Photo], [Sticker] and [File].",
+  "history_export_filter": "Text files",
+  "history_export_write_failed": "Couldn't save the history file",
+  "history_export_saved": "Saved {n} messages to {path}",
+  "history_export_heading": "[LINE] Chat history: {chat}",
+  "history_export_saved_at": "Saved: {time}",
+  "history_export_note": "Only the {n} messages saved on this computer are included.",
+  "history_export_encrypted": "Couldn't decrypt",
+  "history_export_call": "Call"
 }

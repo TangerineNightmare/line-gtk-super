@@ -88,6 +88,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Unicode emoji input and inline display of received LINE emoji
 - [x] Native LINE text polls: view, vote, and create with multiple choice, anonymous votes, member-added options, and a closing date
 - [x] In-chat message search over saved history, 50 results per page, with jump to the message
+- [x] Export a chat's saved history to a .txt file from the conversation menu (**Export history…**), laid out like LINE's own export; photos, stickers and files become placeholders such as [Photo], and only messages saved on this computer are included
 - [x] Chat filters, name/preview search, pinning, hiding, blocking, muting, and per-account persistence
 - [x] Read-receipt pause globally or per contact, mark read up to now, and unread sync from other devices
 - [x] Drafts, attachment previews, paste and drag-and-drop, and messages queued while reconnecting

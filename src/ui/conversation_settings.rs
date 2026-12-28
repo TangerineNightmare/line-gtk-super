@@ -349,6 +349,11 @@ fn open(state: &AppState, mid: &str) {
             close();
             shared_media::open(&s);
         });
+        let s = state.clone();
+        shortcut(&general, "history_export_menu", move || {
+            close();
+            let _ = gtk::prelude::WidgetExt::activate_action(&s.window, "win.export-history", None);
+        });
         if mid.starts_with('c') {
             let s = state.clone();
             shortcut(&general, "albums", move || {

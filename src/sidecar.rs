@@ -45,7 +45,10 @@ fn request_timeout(method: &str) -> Duration {
             | "adopt_sticker_library"
     ) {
         Duration::from_secs(600)
-    } else if matches!(method, "preview_sticker_pack" | "prepare_sticker_image") {
+    } else if matches!(
+        method,
+        "preview_sticker_pack" | "prepare_sticker_image" | "export_chat_history"
+    ) {
         Duration::from_secs(120)
     } else {
         REQUEST_TIMEOUT

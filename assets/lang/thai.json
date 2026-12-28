@@ -807,5 +807,21 @@
   "location_unavailable": "ไม่มีพิกัดของตำแหน่งนี้",
   "open_map": "เปิดใน Google Maps",
   "copy_message_urls": "คัดลอกลิงก์",
-  "media_save_as_dialog": "บันทึกเป็น…"
+  "media_save_as_dialog": "บันทึกเป็น…",
+  "history_export_menu": "ส่งออกประวัติ…",
+  "history_export_title": "ส่งออกประวัติการแชท",
+  "history_export_reading": "กำลังอ่านประวัติที่บันทึกไว้ในคอมพิวเตอร์เครื่องนี้…",
+  "history_export_save": "บันทึกเป็น .txt…",
+  "history_export_failed": "อ่านประวัติที่บันทึกไว้ไม่ได้ โปรดลองอีกครั้งภายหลัง",
+  "history_export_empty": "ยังไม่มีข้อความของ {chat} ที่บันทึกไว้ในคอมพิวเตอร์เครื่องนี้ จึงยังไม่มีอะไรให้ส่งออก",
+  "history_export_ready": "คอมพิวเตอร์เครื่องนี้บันทึกข้อความของ {chat} ไว้ {n} ข้อความ ตั้งแต่ {from} ถึง {to} ข้อความเก่ากว่าที่ไม่เคยโหลดมาที่นี่จะไม่อยู่ในไฟล์ รูปภาพ สติกเกอร์ และไฟล์จะเขียนเป็น [รูปภาพ] [สติกเกอร์] [ไฟล์]",
+  "history_export_ready_undated": "คอมพิวเตอร์เครื่องนี้บันทึกข้อความของ {chat} ไว้ {n} ข้อความ ข้อความเก่ากว่าที่ไม่เคยโหลดมาที่นี่จะไม่อยู่ในไฟล์ รูปภาพ สติกเกอร์ และไฟล์จะเขียนเป็น [รูปภาพ] [สติกเกอร์] [ไฟล์]",
+  "history_export_filter": "ไฟล์ข้อความ",
+  "history_export_write_failed": "บันทึกไฟล์ประวัติไม่ได้",
+  "history_export_saved": "บันทึก {n} ข้อความไปที่ {path} แล้ว",
+  "history_export_heading": "[LINE] ประวัติการแชท: {chat}",
+  "history_export_saved_at": "บันทึกเมื่อ: {time}",
+  "history_export_note": "มีเฉพาะ {n} ข้อความที่บันทึกไว้ในคอมพิวเตอร์เครื่องนี้",
+  "history_export_encrypted": "ถอดรหัสไม่ได้",
+  "history_export_call": "การโทร"
 }

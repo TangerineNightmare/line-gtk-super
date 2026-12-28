@@ -880,5 +880,21 @@
   "location_unavailable": "Không có tọa độ của vị trí này",
   "open_map": "Mở trong Google Maps",
   "copy_message_urls": "Sao chép liên kết",
-  "media_save_as_dialog": "Lưu thành…"
+  "media_save_as_dialog": "Lưu thành…",
+  "history_export_menu": "Xuất lịch sử…",
+  "history_export_title": "Xuất lịch sử trò chuyện",
+  "history_export_reading": "Đang đọc lịch sử đã lưu trên máy này…",
+  "history_export_save": "Lưu thành .txt…",
+  "history_export_failed": "Không đọc được lịch sử đã lưu. Hãy thử lại sau.",
+  "history_export_empty": "Máy này chưa lưu tin nhắn nào của {chat}, nên chưa có gì để xuất.",
+  "history_export_ready": "Máy này đang lưu {n} tin nhắn của {chat}, từ {from} đến {to}. Tin cũ hơn chưa từng tải về máy sẽ không có trong tệp. Ảnh, nhãn dán và tệp được ghi thành [Ảnh], [Nhãn dán], [Tệp].",
+  "history_export_ready_undated": "Máy này đang lưu {n} tin nhắn của {chat}. Tin cũ hơn chưa từng tải về máy sẽ không có trong tệp. Ảnh, nhãn dán và tệp được ghi thành [Ảnh], [Nhãn dán], [Tệp].",
+  "history_export_filter": "Tệp văn bản",
+  "history_export_write_failed": "Không lưu được tệp lịch sử",
+  "history_export_saved": "Đã lưu {n} tin nhắn vào {path}",
+  "history_export_heading": "[LINE] Lịch sử trò chuyện: {chat}",
+  "history_export_saved_at": "Đã lưu lúc: {time}",
+  "history_export_note": "Chỉ gồm {n} tin nhắn đã lưu trên máy này.",
+  "history_export_encrypted": "Không giải mã được",
+  "history_export_call": "Cuộc gọi"
 }

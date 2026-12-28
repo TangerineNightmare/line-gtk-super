@@ -971,6 +971,12 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 }
                 return;
             }
+            if let Some(Pending::HistoryExport { ui }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    history_export::response(state, &ui, ok, &result);
+                }
+                return;
+            }
             if let Some(context @ Pending::SharedMessageContext { .. }) = pending {
                 history::shared_context_response(state, context, ok, &result);
                 return;
@@ -1232,6 +1238,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::SharedMedia { .. }
                     | Pending::PreviewDownload { .. }
                     | Pending::MessageSearch { .. }
+                    | Pending::HistoryExport { .. }
                     | Pending::SharedMessageContext { .. }
                     | Pending::ScheduledSend { .. }
                     | Pending::Unsend { .. }

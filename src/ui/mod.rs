@@ -24,6 +24,7 @@ mod flex;
 mod friends;
 mod hidden_chats;
 mod history;
+mod history_export;
 mod line_polls;
 mod link_policy;
 mod link_previews;
@@ -396,6 +397,7 @@ fn build_ui(
     pinned_chats::wire(&state);
     conversation_settings::wire(&state);
     scheduled_replies::wire(&state);
+    history_export::wire(&state);
     apply_ui_language(&state);
     apply_ui_motion(&state);
     wire_sidebar(&state);

@@ -880,5 +880,21 @@
   "location_unavailable": "位置情報の座標がありません",
   "open_map": "Google マップで開く",
   "copy_message_urls": "リンクをコピー",
-  "media_save_as_dialog": "名前を付けて保存…"
+  "media_save_as_dialog": "名前を付けて保存…",
+  "history_export_menu": "履歴をエクスポート…",
+  "history_export_title": "トーク履歴をエクスポート",
+  "history_export_reading": "このコンピューターに保存された履歴を読み込んでいます…",
+  "history_export_save": ".txt で保存…",
+  "history_export_failed": "保存された履歴を読み込めませんでした。しばらくしてからもう一度お試しください。",
+  "history_export_empty": "{chat} のメッセージはまだこのコンピューターに保存されていないため、エクスポートできるものがありません。",
+  "history_export_ready": "{chat} のメッセージ {n} 件がこのコンピューターに保存されています（{from}〜{to}）。ここで読み込まれていない古いメッセージは含まれません。写真・スタンプ・ファイルは [写真]・[スタンプ]・[ファイル] と書き出されます。",
+  "history_export_ready_undated": "{chat} のメッセージ {n} 件がこのコンピューターに保存されています。ここで読み込まれていない古いメッセージは含まれません。写真・スタンプ・ファイルは [写真]・[スタンプ]・[ファイル] と書き出されます。",
+  "history_export_filter": "テキストファイル",
+  "history_export_write_failed": "履歴ファイルを保存できませんでした",
+  "history_export_saved": "{n} 件のメッセージを {path} に保存しました",
+  "history_export_heading": "[LINE] {chat} のトーク履歴",
+  "history_export_saved_at": "保存日時: {time}",
+  "history_export_note": "このコンピューターに保存されている {n} 件のメッセージのみを含みます。",
+  "history_export_encrypted": "復号できませんでした",
+  "history_export_call": "通話"
 }

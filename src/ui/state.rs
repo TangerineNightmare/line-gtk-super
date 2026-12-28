@@ -306,6 +306,9 @@ pub(super) enum Pending {
         ui: std::rc::Weak<super::message_search::SearchUi>,
         generation: u64,
     },
+    HistoryExport {
+        ui: std::rc::Weak<super::history_export::ExportUi>,
+    },
     SharedMedia {
         ui: std::rc::Weak<super::shared_media::SharedMediaUi>,
         generation: u64,

@@ -1,7 +1,7 @@
 use super::*;
 use crate::protocol::ChatEventInfo;
 
-fn text(state: &AppState, event: &ChatEventInfo) -> String {
+pub(super) fn text(state: &AppState, event: &ChatEventInfo) -> String {
     let name = |mid: &str| {
         if state.self_mid.borrow().as_deref() == Some(mid) {
             crate::i18n::t("you")
