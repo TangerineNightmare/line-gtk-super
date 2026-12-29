@@ -37,6 +37,9 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Tạm dừng đã đọc toàn cục hoặc theo liên hệ, đánh dấu đã đọc đến hiện tại và đồng bộ chưa đọc từ thiết bị khác
 - [x] Bản nháp, xem trước tệp đính kèm, dán và kéo thả, và xếp tin nhắn chờ khi mất kết nối
 - [x] Chuyển tiếp chữ, nhãn dán, ảnh, video hay tệp từ menu chuột phải: chọn cuộc trò chuyện, chữ hoặc tệp nằm chờ trong ô soạn tin đến khi bạn bấm Gửi (nhãn dán được gửi ngay khi chọn)
+- [x] Đổi tên bạn bè từ cài đặt cuộc trò chuyện; tên được lưu vào tài khoản LINE như khi đổi trên điện thoại, và tên đổi trên điện thoại cũng hiện ở đây
+- [x] Một ô tìm kiếm cho cuộc trò chuyện, bạn bè và tin nhắn trong mọi cuộc trò chuyện (Ctrl+K, hoặc Ctrl+Shift+F chỉ tìm tin nhắn; chỉ lịch sử đã lưu, nhóm theo cuộc trò chuyện, bỏ qua cuộc trò chuyện ẩn)
+- [x] Nhảy đến cuộc trò chuyện chưa đọc kế tiếp hoặc trước đó bằng Alt+Shift+↓/↑
 - [x] Nhắc tôi sau từ menu chuột phải của tin nhắn (sau 1 giờ, sau 3 giờ hoặc 9:00 sáng mai): thông báo trên màn hình mở đúng cuộc trò chuyện tại tin đó, lời nhắc đến hạn lúc app đang tắt sẽ hiện ở lần đăng nhập sau
 - [x] [Gửi văn bản an toàn hơn](docs/messaging-m0.md): hiện **Chưa xác định** khi chưa rõ kết quả; kiểm tra đích trước khi gửi lại, không tự gửi lại sau timeout
 
@@ -87,7 +90,6 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [ ] Tạo nhóm, rời/xóa nhóm, xóa thành viên, đổi tên, đổi ảnh nhóm và quản lý liên kết mời
 - [ ] Note/bài đăng nhóm và quản lý album nhóm
 - [ ] Chia sẻ tin nhắn sang ứng dụng khác, chuyển tiếp nhiều tin cùng lúc, thao tác nhiều tin và ghim từng tin nhắn
-- [ ] Tìm toàn văn trên mọi cuộc trò chuyện (hiện chỉ tìm trong một cuộc trò chuyện và lịch sử đã lưu)
 - [ ] Nền/giao diện riêng cho cuộc trò chuyện, dịch tin nhắn, nhập trả lời trực tiếp trong thông báo và hiệu ứng tin nhắn
 - [ ] Keep, Keep Memo và lưu tin nhắn vào Keep
 - [ ] Menu phong phú của tài khoản chính thức, nút và trả lời nhanh
