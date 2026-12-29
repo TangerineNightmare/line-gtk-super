@@ -1414,9 +1414,8 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
     let path_str = cached.to_string_lossy().to_string();
     let file_name = path
         .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("image.png")
-        .to_string();
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".to_string());
     match state
         .sidecar
         .send_media(&chat_mid, &path_str, "image", None, Some(&file_name))
