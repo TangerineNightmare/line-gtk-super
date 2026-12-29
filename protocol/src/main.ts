@@ -3213,6 +3213,8 @@ async function handle(req: Json) {
         if (kind === "stickers" || kind === "all") {
           await stickerLibrary.clearPreviews();
         }
+        // Files only: folders such as media/forwarded hold attachments that
+        // are still waiting in a draft.
         const wipe = async (dir: string) => {
           try {
             for await (const e of Deno.readDir(dir)) {

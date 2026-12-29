@@ -1,5 +1,4 @@
-//! A searchable list of chats to pick one from, shared by "Open with LINE
-//! GTK" and forwarding a message.
+//! A searchable list of chats to pick one from, for forwarding a message.
 
 use super::*;
 

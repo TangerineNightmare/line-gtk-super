@@ -142,8 +142,6 @@ fn attachment_name(suggested: &str, content_type: &str, cached: &Path) -> String
     format!("{stem}.{}", extension.to_ascii_lowercase())
 }
 
-/// Forwarded photos and files are copied here, one folder per forward, so
-/// the attachment keeps a readable name and outlives cache cleanup.
 /// Removes forwarded copies older than `age`; each forward gets its own
 /// subfolder under `parent`.
 fn prune(parent: &std::path::Path, age: std::time::Duration) {
@@ -166,6 +164,10 @@ fn prune(parent: &std::path::Path, age: std::time::Duration) {
     }
 }
 
+/// Forwarded photos and files are copied here, one folder per forward, so
+/// the attachment keeps a readable name. "Clear media cache" removes only the
+/// files directly in the media folder, so a copy waiting in a draft survives
+/// it; copies are removed a week after the forward ([`KEEP_COPIES`]).
 fn copy_folder(state: &AppState) -> PathBuf {
     state.data_dir.join("cache/media/forwarded")
 }
