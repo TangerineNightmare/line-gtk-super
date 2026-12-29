@@ -1829,6 +1829,10 @@ fn wire_actions(state: &AppState) {
                     sync_discord_rpc(&s2);
                 })
             },
+            on_notifications: {
+                let s2 = s.clone();
+                Rc::new(move || refresh_launcher_badge(&s2))
+            },
             toast: {
                 let s2 = s.clone();
                 Rc::new(move |msg: &str| toast(&s2, msg))

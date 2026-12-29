@@ -570,6 +570,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if state.current_chat.borrow().as_deref() == Some(mid.as_str()) {
                 update_mute_btn(state, muted);
             }
+            // Muted chats leave the dock badge's count.
+            refresh_launcher_badge(state);
             toast(
                 state,
                 &if muted {

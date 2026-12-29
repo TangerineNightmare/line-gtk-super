@@ -76,6 +76,13 @@ impl LauncherEntry {
 
     fn connection(&mut self) -> Option<gio::DBusConnection> {
         if self.connection.is_none() && !self.connect_failed {
+            // The application's own session bus connection, when it has one.
+            if let Some(connection) =
+                gio::Application::default().and_then(|app| app.dbus_connection())
+            {
+                self.connection = Some(connection);
+                return self.connection.clone();
+            }
             match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
                 Ok(connection) => self.connection = Some(connection),
                 Err(error) => {
