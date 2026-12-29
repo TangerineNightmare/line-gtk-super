@@ -157,6 +157,12 @@ export function createGlobalSearch(runtime: GlobalSearchRuntime) {
     }
   }
 
+  /**
+   * Let sends and incoming events run between chats: a search folds every
+   * saved message, and the only other awaits may finish at once.
+   */
+  const yieldTurn = () => new Promise<void>((done) => setTimeout(done, 0));
+
   async function search(chatMids: string[], query: string, offset = 0) {
     const session = runtime.session();
     if (!session) throw new Error("not_logged_in");
@@ -170,7 +176,11 @@ export function createGlobalSearch(runtime: GlobalSearchRuntime) {
     const needle = searchNeedle(query);
     const hits: ChatHits[] = [];
     if (needle) {
-      for (const chatMid of chatMids) {
+      for (const [index, chatMid] of chatMids.entries()) {
+        if (index) {
+          await yieldTurn();
+          check();
+        }
         const disk = await savedMessages(chatMid, session.accountMid);
         check();
         const merged = new Map<string, Json>();
@@ -201,7 +211,8 @@ export function createGlobalSearch(runtime: GlobalSearchRuntime) {
     if (!session) throw new Error("not_logged_in");
     adopt(session);
     let read = 0;
-    for (const chatMid of chatMids) {
+    for (const [index, chatMid] of chatMids.entries()) {
+      if (index) await yieldTurn();
       if (runtime.session()?.owner !== session.owner) {
         throw new Error("message_search_cancelled");
       }

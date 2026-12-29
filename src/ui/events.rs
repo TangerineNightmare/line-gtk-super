@@ -34,7 +34,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if state.self_mid.borrow().as_deref() == Some(account_mid.as_str()) {
                 shared_media::unsent(state, &chat_mid, &message_id);
                 message_search::unsent(state, &chat_mid);
-                global_search::unsent(state);
+                global_search::unsent(state, &chat_mid, &message_id);
             }
         }
         ProtocolEvent::MessageCacheLimit {

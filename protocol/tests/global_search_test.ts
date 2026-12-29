@@ -259,3 +259,22 @@ Deno.test("a read that finishes after clear() is not kept", async () => {
   await search.search(["c1"], "hello");
   assertEquals(fixture.reads.length, 2);
 });
+
+Deno.test("a scan lets other work run between chats", async () => {
+  const order: string[] = [];
+  const fixture = runtime({
+    c1: { accountMid: "u-me", messages: [message("1", "x", 1)] },
+    c2: { accountMid: "u-me", messages: [message("2", "x", 2)] },
+  });
+  const search = createGlobalSearch({
+    ...fixture.runtime,
+    disk: (chat: string) => {
+      order.push(`read ${chat}`);
+      // An incoming event queued while the first chat is scanned.
+      if (chat === "c1") setTimeout(() => order.push("event"), 0);
+      return fixture.runtime.disk(chat);
+    },
+  });
+  assertEquals((await search.search(["c1", "c2"], "x")).totalChats, 2);
+  assertEquals(order, ["read c1", "event", "read c2"]);
+});

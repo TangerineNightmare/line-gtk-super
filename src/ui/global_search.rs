@@ -81,6 +81,9 @@ impl Scope {
     }
 }
 
+/// What each row of one result list opens, shared with its click handler.
+type SharedTargets = Rc<RefCell<Vec<Target>>>;
+
 #[derive(Clone)]
 enum Target {
     /// Open a chat, or start one with a friend.
@@ -130,6 +133,9 @@ pub(super) struct GlobalSearchUi {
     previous: gtk::Button,
     next: gtk::Button,
     friend_list: RefCell<Option<Vec<ChatInfo>>>,
+    /// Each shown chat of message results and what its rows open, so an
+    /// unsent message can be taken out without searching again.
+    message_targets: RefCell<Vec<(gtk::ListBox, SharedTargets)>>,
     message_state: Cell<MessageState>,
     account: String,
     generation: Cell<u64>,
@@ -505,6 +511,7 @@ fn build(state: &AppState, account: String) -> Rc<GlobalSearchUi> {
         previous,
         next,
         friend_list: RefCell::new(None),
+        message_targets: RefCell::new(Vec::new()),
         message_state: Cell::new(MessageState::Off),
         account,
         generation: Cell::new(0),
@@ -1186,12 +1193,19 @@ fn append_group(
             id: message.id.clone(),
         });
     }
+    let targets = Rc::new(RefCell::new(targets));
+    {
+        let mut shown = ui.message_targets.borrow_mut();
+        // Lists from earlier searches are no longer in the window.
+        shown.retain(|(list, _)| list.parent().is_some());
+        shown.push((list.clone(), targets.clone()));
+    }
     let s = state.clone();
     let weak = Rc::downgrade(ui);
     list.connect_row_activated(move |_, row| {
         let target = usize::try_from(row.index())
             .ok()
-            .and_then(|index| targets.get(index).cloned());
+            .and_then(|index| targets.borrow().get(index).cloned());
         if let (Some(ui), Some(target)) = (weak.upgrade(), target)
             && valid(&s, &ui)
         {
@@ -1235,13 +1249,41 @@ pub(super) fn close(state: &AppState) {
     }
 }
 
-/// Refresh the messages after one was unsent, since it may have been shown.
-pub(super) fn unsent(state: &AppState) {
+/// Take an unsent message out of the results, leaving the rest and the
+/// scroll position as they are.
+pub(super) fn unsent(state: &AppState, chat_mid: &str, message_id: &str) {
     let ui = state.global_search_ui.borrow().clone();
-    if let Some(ui) = ui
-        && ui.message_state.get() != MessageState::Off
-    {
-        load_messages(state, &ui, ui.offset.get());
+    let Some(ui) = ui.filter(|ui| ui.message_state.get() == MessageState::Found) else {
+        return;
+    };
+    let mut left = 0;
+    let mut shown = ui.message_targets.borrow_mut();
+    shown.retain(|(list, targets)| {
+        if list.parent().is_none() {
+            return false;
+        }
+        let mut targets = targets.borrow_mut();
+        let found = targets.iter().position(|target| {
+            matches!(target, Target::Message { chat, id } if chat == chat_mid && id == message_id)
+        });
+        if let Some(index) = found {
+            if let Some(row) = list.row_at_index(index as i32) {
+                list.remove(&row);
+            }
+            targets.remove(index);
+        }
+        // The first row names the chat; with no messages under it, drop it.
+        if targets.len() <= 1 {
+            ui.message_groups.remove(list);
+            return false;
+        }
+        left += 1;
+        true
+    });
+    drop(shown);
+    if left == 0 {
+        set_message_state(&ui, MessageState::Nothing);
+        update_page(&ui);
     }
 }
 
@@ -1574,6 +1616,26 @@ mod tests {
             ui.window.set_default_size(380, 480);
         }
         capture(ui.window.upcast_ref(), "search-messages");
+
+        // Unsending takes the message out where it is, without searching again.
+        let searches = ui.generation.get();
+        ui.scroll.vadjustment().set_value(1.0);
+        let scrolled = ui.scroll.vadjustment().value();
+        unsent(&state, "c-team", "40");
+        let groups = message_lists(&ui);
+        assert_eq!(groups.len(), 2);
+        assert!(groups[0].row_at_index(2).is_none());
+        unsent(&state, "c-family", "30");
+        assert_eq!(message_lists(&ui).len(), 1);
+        assert_eq!(ui.message_state.get(), MessageState::Found);
+        assert_eq!(ui.generation.get(), searches);
+        assert_eq!(ui.scroll.vadjustment().value(), scrolled);
+        // A row's target still matches after rows above it went away.
+        let targets = ui.message_targets.borrow()[0].1.borrow().len();
+        assert_eq!(targets, 2);
+        unsent(&state, "c-team", "41");
+        assert!(message_lists(&ui).is_empty());
+        assert_eq!(ui.message_state.get(), MessageState::Nothing);
 
         select_scope(&ui, Scope::Friends);
         settle();

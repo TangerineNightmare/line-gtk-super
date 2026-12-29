@@ -23,7 +23,13 @@ pub(super) fn wire(state: &AppState) {
     let keys = gtk::EventControllerKey::new();
     let s = state.clone();
     keys.connect_key_pressed(move |_, key, _, modifiers| {
-        if modifiers.contains(gdk::ModifierType::CONTROL_MASK)
+        // Ctrl+F alone: Ctrl+Shift+F searches every chat.
+        let mods = modifiers
+            & (gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::SHIFT_MASK
+                | gdk::ModifierType::ALT_MASK
+                | gdk::ModifierType::SUPER_MASK);
+        if mods == gdk::ModifierType::CONTROL_MASK
             && matches!(key, gdk::Key::f | gdk::Key::F)
             && s.stack.visible_child_name().as_deref() == Some("shell")
         {
