@@ -106,6 +106,11 @@ async function encryptedFixture(
     sendError?: Error;
     rejectEverySend?: boolean;
     uploadErrorAt?: number;
+    file?: boolean;
+    /** Chat to send to; defaults to the group. */
+    to?: string;
+    /** Key negotiation reports this mid as having no Letter Sealing. */
+    unsupportedMid?: string;
   },
   check: (f: {
     sends: SendOptions[];
@@ -116,6 +121,7 @@ async function encryptedFixture(
     groupReads: number;
     groupRegistrations: number;
     fallbackUploads: number;
+    plainUploads: string[];
     payload: (message: SendOptions) => Record<string, string>;
     decrypt: (blob: Blob, key: string) => Promise<Buffer>;
     png: Buffer;
@@ -179,6 +185,24 @@ async function encryptedFixture(
         headers: new Headers(),
       });
     };
+    const plainUploads: string[] = [];
+    base.obs.uploadObjTalk = ((
+      _to: string,
+      _type: string,
+      _data: Blob,
+      _unused: unknown,
+      name: string,
+    ) => {
+      plainUploads.push(name);
+      return Promise.resolve({ objId: "plain-upload" });
+    }) as unknown as typeof base.obs.uploadObjTalk;
+    base.talk.getPreviousMessagesV2WithRequest = () =>
+      Promise.resolve([] as never);
+    const unsupportedMid = options.unsupportedMid;
+    if (unsupportedMid) {
+      base.e2ee.encryptE2EEMessage = () =>
+        Promise.reject(new InternalError("Not support E2EE", unsupportedMid));
+    }
     base.obs.uploadMediaByE2EE = () => {
       fallbackUploads++;
       return Promise.reject(new Error("unexpected_fallback_upload"));
@@ -208,6 +232,8 @@ async function encryptedFixture(
     );
     const source = options.video
       ? `${directory}/clip.mp4`
+      : options.file
+      ? `${directory}/report.pdf`
       : `${directory}/sticker.${options.gif ? "gif" : "png"}`;
     await Deno.writeFile(source, png);
     const outgoing = outgoingFixture(
@@ -219,9 +245,15 @@ async function encryptedFixture(
     );
     await outgoing.sendMedia(
       1,
-      "c-group",
+      options.to ?? "c-group",
       source,
-      options.video ? "video" : options.gif ? "gif" : "image",
+      options.video
+        ? "video"
+        : options.file
+        ? "file"
+        : options.gif
+        ? "gif"
+        : "image",
     );
     await check({
       sends,
@@ -232,6 +264,7 @@ async function encryptedFixture(
       groupReads,
       groupRegistrations,
       fallbackUploads,
+      plainUploads,
       png,
       payload: (message) => {
         const chunks = message.chunks as Buffer[];
@@ -244,6 +277,7 @@ async function encryptedFixture(
           publicKey,
           2,
           Number(message.contentType ?? 1),
+          true,
         );
       },
       decrypt: async (blob, key) =>
@@ -430,3 +464,42 @@ Deno.test("group video uploads like the LINE app: chunked tag, video/mp4, __ud-h
       f.png,
     );
   }));
+
+Deno.test("a sealed file carries its name inside the envelope only", () =>
+  encryptedFixture({ file: true }, (f) => {
+    assertEquals(f.errors, []);
+    assertEquals(f.sends.length, 1);
+    const meta = f.sends[0].contentMetadata as Record<string, string>;
+    assertEquals(meta.FILE_NAME, undefined);
+    assertEquals(f.payload(f.sends[0]).fileName, "report.pdf");
+    assertEquals(f.plainUploads, []);
+  }));
+
+Deno.test("a peer without Letter Sealing gets plain media, with nothing sealed uploaded", () =>
+  encryptedFixture(
+    { file: true, to: "u-peer", unsupportedMid: "u-peer" },
+    (f) => {
+      assertEquals(f.errors, []);
+      assertEquals(f.uploads, []);
+      assertEquals(f.sends, []);
+      assertEquals(f.plainUploads, ["report.pdf"]);
+      assertEquals(f.results.length, 1);
+    },
+  ));
+
+for (
+  const [name, to, unsupportedMid] of [
+    ["a group whose key creator has no Letter Sealing", "c-group", "u-creator"],
+    ["a group reported as having no Letter Sealing", "c-group", "c-group"],
+    ["a user chat when another mid has no Letter Sealing", "u-peer", "u-other"],
+  ]
+) {
+  Deno.test(`${name} never gets plain media`, () =>
+    encryptedFixture({ file: true, to, unsupportedMid }, (f) => {
+      assertEquals(f.errors.length, 1);
+      assertEquals(f.uploads, []);
+      assertEquals(f.sends, []);
+      assertEquals(f.plainUploads, []);
+      assertEquals(f.results, []);
+    }));
+}

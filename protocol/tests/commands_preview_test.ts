@@ -535,10 +535,12 @@ for (const route of ["plain", "encrypted"] as const) {
     const client = fixture.runtime.getClient()!;
     stubSend(client, (options) => {
       calls.push(options as Record<string, unknown>);
-      if (route === "encrypted" && !options.e2ee) {
+      // Users and groups are sealed first; "plain" is a peer that LINE
+      // asks to receive plain text instead.
+      if (route === "plain" && options.e2ee) {
         return Promise.reject(
-          new InternalError("RequestError", "encrypt required", {
-            code: "E2EE_RETRY_ENCRYPT",
+          new InternalError("RequestError", "plain required", {
+            code: "E2EE_RETRY_PLAIN",
           }),
         );
       }
@@ -562,7 +564,7 @@ for (const route of ["plain", "encrypted"] as const) {
     await commands.sendMessage(1, fixture.chat.mid, "返信", "9007199254740993");
     assertEquals(
       calls.length,
-      route === "plain" ? 1 : 2,
+      route === "plain" ? 2 : 1,
     );
     for (const call of calls) {
       assertEquals(call.relatedMessageId, "9007199254740993");
@@ -652,9 +654,9 @@ for (const route of ["plain", "encrypted"] as const) {
     const calls: Record<string, unknown>[] = [];
     stubSend(client, (options) => {
       calls.push(options as Record<string, unknown>);
-      if (route === "encrypted" && !options.e2ee) {
+      if (route === "plain" && options.e2ee) {
         return Promise.reject(
-          new InternalError("RequestError", "encrypt required", { code: 82 }),
+          new InternalError("RequestError", "plain required", { code: 98 }),
         );
       }
       return Promise.resolve({ id: "99" });
@@ -681,7 +683,7 @@ for (const route of ["plain", "encrypted"] as const) {
     );
     assertEquals(
       calls.length,
-      route === "plain" ? 1 : 2,
+      route === "plain" ? 2 : 1,
     );
     for (const call of calls) {
       assertEquals(call.relatedMessageId, "42");

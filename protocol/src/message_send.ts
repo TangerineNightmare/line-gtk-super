@@ -121,6 +121,16 @@ export function isDefiniteSendRejection(error: unknown): boolean {
   return code !== null && rejected.has(code);
 }
 
+/**
+ * LINE's key negotiation says this user chat's peer cannot take Letter
+ * Sealing. linejs raises the same error for a group key's creator, so it only
+ * counts when it names the chat itself; groups never fall back to plain.
+ */
+export function isE2EEUnsupported(error: unknown, chatMid: string): boolean {
+  return chatMid.startsWith("u") && error instanceof InternalError &&
+    error.type === "Not support E2EE" && error.message === chatMid;
+}
+
 /** Separate preparation from submission, so session/cancel checks precede POST. */
 export async function sendTextSafely<T>(runtime: {
   check: () => void;
@@ -128,9 +138,14 @@ export async function sendTextSafely<T>(runtime: {
   submit: (prepared: T) => Promise<unknown>;
   sending: () => void;
   repairGroupKey?: () => Promise<void>;
+  /** Seal from the first attempt, as the LINE apps do. */
+  encryptFirst?: boolean;
+  /** The chat being sent to; without it a sealed send never turns plain. */
+  chatMid?: string;
 }): Promise<SendOutcome> {
-  let encrypted = false;
+  let encrypted = runtime.encryptFirst ?? false;
   let repaired = false;
+  let downgraded = false;
   for (;;) {
     let prepared: T;
     try {
@@ -138,6 +153,15 @@ export async function sendTextSafely<T>(runtime: {
       prepared = await runtime.prepare(encrypted);
       runtime.check();
     } catch (error) {
+      // Nothing was sent yet: a peer without Letter Sealing gets plain text.
+      if (
+        encrypted && !downgraded && runtime.chatMid !== undefined &&
+        isE2EEUnsupported(error, runtime.chatMid)
+      ) {
+        encrypted = false;
+        downgraded = true;
+        continue;
+      }
       const reason = error instanceof Error ? error.message : "";
       return {
         state: reason === "operation_cancelled" ? "cancelled" : "failed",
@@ -184,6 +208,15 @@ export async function sendTextSafely<T>(runtime: {
       const code = rejectionCode(error);
       if (!encrypted && ["82", "E2EE_RETRY_ENCRYPT"].includes(code ?? "")) {
         encrypted = true;
+        continue;
+      }
+      // A decoded rejection, so the sealed message was not posted.
+      if (
+        encrypted && !downgraded &&
+        ["98", "E2EE_RETRY_PLAIN"].includes(code ?? "")
+      ) {
+        encrypted = false;
+        downgraded = true;
         continue;
       }
       if (
@@ -244,6 +277,15 @@ export function guardTextSession(client: Client, isCurrent: () => boolean) {
   });
 }
 
+/**
+ * Users and groups take Letter Sealing, so their text is never posted in plain
+ * first. Rooms (r…) keep the plain-then-sealed negotiation: whether LINE
+ * accepts sealed room text first has not been checked against a live account.
+ */
+export function encryptsFirst(chatMid: string): boolean {
+  return /^[uc]/.test(chatMid);
+}
+
 /** Application adapter; keeps vendored helpers' implicit retries out of sends. */
 export function sendText(
   client: Client,
@@ -255,6 +297,8 @@ export function sendText(
   return sendTextSafely({
     check,
     sending,
+    chatMid: payload.chatMid,
+    encryptFirst: encryptsFirst(payload.chatMid),
     prepare: async (encrypted) => {
       const chunks = encrypted
         ? await base.e2ee.encryptE2EEMessage(

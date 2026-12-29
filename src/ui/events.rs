@@ -34,6 +34,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if state.self_mid.borrow().as_deref() == Some(account_mid.as_str()) {
                 shared_media::unsent(state, &chat_mid, &message_id);
                 message_search::unsent(state, &chat_mid);
+                global_search::unsent(state, &chat_mid, &message_id);
             }
         }
         ProtocolEvent::MessageCacheLimit {
@@ -104,6 +105,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
         } => {
             if state.self_mid.borrow().as_deref() != Some(mid.as_str()) {
                 message_search::close(state);
+                global_search::close(state);
             }
             // A restored profile does not yet prove that linejs polling stays
             // alive. Reset only after a stable period, so a crashing listener
@@ -365,6 +367,14 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 chat_snapshots::push_live(state, &peer, &msg);
             }
             let window_focused = state.window.is_active();
+            if !already_read {
+                let account = state.self_mid.borrow().clone();
+                if mentions::mentions_account(&msg, account.as_deref())
+                    || mentions::replies_to_account(&msg, account.as_deref())
+                {
+                    state.unread_mentions.borrow_mut().insert(peer.clone());
+                }
+            }
             if viewing && history::is_detached(state) {
                 // The newest rows are not on screen; reaching them reloads the latest page.
                 if !msg.mine && !already_read {
@@ -560,6 +570,8 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if state.current_chat.borrow().as_deref() == Some(mid.as_str()) {
                 update_mute_btn(state, muted);
             }
+            // Muted chats leave the dock badge's count.
+            refresh_launcher_badge(state);
             toast(
                 state,
                 &if muted {
@@ -901,6 +913,10 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                 contact_blocks::response(state, &account, change, ok);
                 return;
             }
+            if let Some(Pending::RenameFriend) = pending {
+                friend_rename::response(state, ok, &result, error.as_deref());
+                return;
+            }
             if let Some(Pending::MarkReadOnce { account, chat_mid }) = pending {
                 read_pause::once_response(state, &account, &chat_mid, ok, &result);
                 return;
@@ -960,6 +976,28 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
             if let Some(Pending::MessageSearch { ui, generation }) = pending {
                 if let Some(ui) = ui.upgrade() {
                     message_search::response(state, &ui, generation, ok, &result);
+                }
+                return;
+            }
+            if let Some(Pending::GlobalSearch { ui, generation }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    global_search::response(state, &ui, generation, ok, &result);
+                }
+                return;
+            }
+            if let Some(Pending::GlobalSearchFriends { ui }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    global_search::friends_response(state, &ui, ok, &result);
+                }
+                return;
+            }
+            // Reading saved histories ahead of a search needs no reply.
+            if matches!(pending, Some(Pending::GlobalSearchWarm)) {
+                return;
+            }
+            if let Some(Pending::HistoryExport { ui }) = pending {
+                if let Some(ui) = ui.upgrade() {
+                    history_export::response(state, &ui, ok, &result);
                 }
                 return;
             }
@@ -1224,6 +1262,10 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::SharedMedia { .. }
                     | Pending::PreviewDownload { .. }
                     | Pending::MessageSearch { .. }
+                    | Pending::HistoryExport { .. }
+                    | Pending::GlobalSearch { .. }
+                    | Pending::GlobalSearchFriends { .. }
+                    | Pending::GlobalSearchWarm
                     | Pending::SharedMessageContext { .. }
                     | Pending::ScheduledSend { .. }
                     | Pending::Unsend { .. }
@@ -1237,6 +1279,7 @@ pub(super) fn handle_event(state: &AppState, ev: ProtocolEvent) {
                     | Pending::ResumeSync { .. }
                     | Pending::MarkRead { .. }
                     | Pending::MarkReadOnce { .. }
+                    | Pending::RenameFriend
                     | Pending::ContactBlocks { .. },
                 )
                 | None => {}
@@ -1375,6 +1418,7 @@ pub(super) fn on_logged_in(state: &AppState, result: &serde_json::Value) {
                     .or(profile.picture_path.as_deref()),
             );
             read_position::refresh(state);
+            message_reminders::session_ready(state);
             state.profile_label.set_tooltip_text(
                 (!profile.status_message.is_empty()).then_some(profile.status_message.as_str()),
             );
@@ -1438,6 +1482,7 @@ pub(super) fn show_shell_restoring(state: &AppState) {
 }
 
 pub(super) fn show_login(state: &AppState, hint: &str) {
+    global_search::close(state);
     notification_reply::reset(state);
     read_details::close();
     state.reader_avatars.borrow_mut().clear();

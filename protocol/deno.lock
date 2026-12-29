@@ -10,7 +10,7 @@
     "npm:opusscript@0.1.1": "0.1.1",
     "npm:thrift@0.20.0": "0.20.0",
     "npm:tweetnacl@1.0.3": "1.0.3",
-    "npm:undici@7.30.2": "7.30.2"
+    "npm:undici@7.30.5": "7.30.5"
   },
   "npm": {
     "@noble/ciphers@2.2.0": {
@@ -87,8 +87,8 @@
     "undici-types@8.9.0": {
       "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
     },
-    "undici@7.30.2": {
-      "integrity": "sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA=="
+    "undici@7.30.5": {
+      "integrity": "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA=="
     },
     "ws@5.2.8": {
       "integrity": "sha512-1uiA1nkfmkDNNEvLlBWhjbjVykN+sgSdYGzxkx/3FZAuoh9HP3SoCLD+nndVScRuaSOsNhtoZTnthunngKkhRQ==",
@@ -111,7 +111,7 @@
       "npm:opusscript@0.1.1",
       "npm:thrift@0.20.0",
       "npm:tweetnacl@1.0.3",
-      "npm:undici@7.30.2"
+      "npm:undici@7.30.5"
     ]
   }
 }

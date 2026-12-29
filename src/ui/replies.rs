@@ -231,6 +231,8 @@ pub(super) fn menu(message: &MessageInfo) -> gio::Menu {
     translate::append_menu(&menu, message);
     message_copy::append_menu(&menu, message);
     media::append_menu(&menu, message);
+    message_forward::append_menu(&menu, message);
+    message_reminders::append_menu(&menu, message);
     menu
 }
 
@@ -277,6 +279,8 @@ pub(super) fn wire_context(bubble: &gtk::Box, message: &MessageInfo) {
         && !unsend::eligible(message)
         && !reactions::eligible(message)
         && !message_copy::eligible(message)
+        && !message_forward::eligible(message)
+        && !message_reminders::eligible(message)
     {
         return;
     }

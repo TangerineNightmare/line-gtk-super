@@ -148,6 +148,11 @@ pub(super) fn refresh(state: &AppState) {
     }
 }
 
+/// Whether a chat is listed under "All" and matches a lowercased search.
+pub(super) fn matches_search(chat: &ChatInfo, query: &str) -> bool {
+    ChatCategory::All.matches(chat, query)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -16,7 +16,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "protocol/vendor/deps"
 SOURCES = {
-    "linejs": ("evex-dev/linejs", "v3.6.12", "3658efc3ebf115121316ba48ebd4c3715c5cf1483d9fb8162abff1cb954042ef"),
+    "linejs": ("evex-dev/linejs", "v3.6.14", "0fb3416d94d62e25230cd52dcadd4d44a3f4b8c5abbc29d843207a4faf820451"),
     "std": ("denoland/std", "88186e6c53ff8fe19ed6fbba1badafc949651c55", "1fafc308b3838232c542355f96267953d52e92e3bad4a6463e34c294b09200ac"),
     "loose-types": ("EdamAme-x/loose-types", "41aaafe078be3c047445195b004664130297a431", "9c2f3aaccdb44107e8349d8e1226f0f4cc60eb843060c2dd1a94c4686e7c7ad8"),
 }
@@ -116,7 +116,7 @@ def restore(archives, *, offline=False, locked=False):
             "thrift": "npm:thrift@0.20.0",
             "tweetnacl": "npm:tweetnacl@1.0.3",
             "node-int64": "npm:node-int64@0.4.0",
-            "undici": "npm:undici@7.30.2",
+            "undici": "npm:undici@7.30.5",
             "@noble/ciphers/aes.js": "npm:@noble/ciphers@2.2.0/aes.js",
             "opusscript": "npm:opusscript@0.1.1",
         })

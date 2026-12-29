@@ -36,7 +36,10 @@ export type ListenerRuntime = {
     summary: Json,
     chatMid: string,
   ) => Promise<void>;
-  upsertChatFromContact: (mid: string) => Promise<void>;
+  upsertChatFromContact: (
+    mid: string,
+    options?: { existingOnly?: boolean; refresh?: boolean },
+  ) => Promise<void>;
   emitEvent: (event: string, payload?: Json) => void;
   handleReadReceipt: (operation: ReadOperation) => boolean;
 };
@@ -174,13 +177,24 @@ export function createListener(runtime: ListenerRuntime) {
           type.includes("ADD_CONTACT") ||
           type.includes("ACCEPT_CONTACT") ||
           type.includes("FRIEND_REQUEST") ||
-          type === "NOTIFIED_UPDATE_PROFILE"
+          type === "NOTIFIED_UPDATE_PROFILE" ||
+          type === "UPDATE_CONTACT"
         ) {
           const mid = String(op.param1 ?? op.param2 ?? "");
-          if (type === "NOTIFIED_UPDATE_PROFILE" && mid) {
+          // A new profile, or a rename of the contact from another device.
+          const changed = type === "NOTIFIED_UPDATE_PROFILE" ||
+            type === "UPDATE_CONTACT";
+          if (changed && mid) {
             runtime.refreshMessageSender?.(mid);
           }
-          if (mid) void upsertChatFromContact(mid);
+          // A profile change is not a new friend or new chat activity: it only
+          // refreshes a row that is already listed.
+          if (mid) {
+            void upsertChatFromContact(mid, {
+              existingOnly: changed,
+              refresh: changed,
+            });
+          }
         }
       } catch (e) {
         console.error("[listen event]", e);

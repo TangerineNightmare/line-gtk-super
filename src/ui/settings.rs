@@ -23,6 +23,8 @@ pub struct SettingsDeps {
     pub on_tray_settings: Rc<dyn Fn()>,
     pub on_autostart: Rc<dyn Fn()>,
     pub on_discord_rpc: Rc<dyn Fn()>,
+    /// Notifications were switched on or off (the dock badge's alert follows).
+    pub on_notifications: Rc<dyn Fn()>,
     pub toast: Rc<dyn Fn(&str)>,
 }
 
@@ -458,9 +460,11 @@ pub fn open_settings(parent: &impl IsA<gtk::Window>, deps: SettingsDeps) {
     {
         let cfg = deps.config.clone();
         let data_dir = deps.data_dir.clone();
+        let changed = deps.on_notifications.clone();
         notif_row.connect_active_notify(move |row| {
             cfg.borrow_mut().notifications = row.is_active();
             cfg.borrow().save(&data_dir);
+            changed();
         });
     }
     chat_grp.add(&notif_row);

@@ -23,7 +23,13 @@ pub(super) fn wire(state: &AppState) {
     let keys = gtk::EventControllerKey::new();
     let s = state.clone();
     keys.connect_key_pressed(move |_, key, _, modifiers| {
-        if modifiers.contains(gdk::ModifierType::CONTROL_MASK)
+        // Ctrl+F alone: Ctrl+Shift+F searches every chat.
+        let mods = modifiers
+            & (gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::SHIFT_MASK
+                | gdk::ModifierType::ALT_MASK
+                | gdk::ModifierType::SUPER_MASK);
+        if mods == gdk::ModifierType::CONTROL_MASK
             && matches!(key, gdk::Key::f | gdk::Key::F)
             && s.stack.visible_child_name().as_deref() == Some("shell")
         {
@@ -36,6 +42,15 @@ pub(super) fn wire(state: &AppState) {
 }
 
 fn open(state: &AppState) {
+    open_with(state, None);
+}
+
+/// Open the in-chat search for the current chat with the query filled in.
+pub(super) fn open_with_query(state: &AppState, query: &str) {
+    open_with(state, Some(query));
+}
+
+fn open_with(state: &AppState, query: Option<&str>) {
     if !*state.session_ready.borrow() {
         toast(state, &crate::i18n::t("still_restoring"));
         return;
@@ -51,6 +66,9 @@ fn open(state: &AppState) {
     if let Some(ui) = existing {
         if !ui.closed.get() && ui.chat_mid == chat_mid && ui.account == account {
             ui.window.present();
+            if let Some(query) = query {
+                ui.entry.set_text(query);
+            }
             ui.entry.grab_focus();
             return;
         }
@@ -229,6 +247,9 @@ fn open(state: &AppState) {
     });
     ui.window.add_controller(keys);
     ui.window.present();
+    if let Some(query) = query {
+        ui.entry.set_text(query);
+    }
     ui.entry.grab_focus();
 }
 
@@ -329,54 +350,60 @@ pub(super) fn response(
         {
             continue;
         }
-        let row = gtk::ListBoxRow::new();
-        let content = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
-            .margin_top(12)
-            .margin_bottom(12)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
-        let sender = if message.mine {
-            state.self_display_name.borrow().clone()
-        } else {
-            state
-                .sender_names
-                .borrow()
-                .get(&message.from)
-                .cloned()
-                .unwrap_or_else(|| peer_display_name(state, &message.from))
-        };
-        let meta = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label", "caption"])
-            .label(format!(
-                "{} · {} {}",
-                sender,
-                messages::format_day_separator(message.created_time),
-                messages::format_msg_time(message.created_time)
-            ))
-            .build();
-        let snippet = if message.text.is_empty() {
-            message.file_name.as_deref().unwrap_or("")
-        } else {
-            &message.text
-        };
-        let text = gtk::Label::builder()
-            .label(snippet)
-            .xalign(0.0)
-            .wrap(true)
-            .lines(3)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        content.append(&meta);
-        content.append(&text);
-        row.set_child(Some(&content));
+        let row = result_row(state, &message, "");
         ui.message_ids.borrow_mut().push(message.id);
         ui.results.append(&row);
     }
+}
+
+/// One search result: who sent it and when, then up to three lines of it.
+pub(super) fn result_row(state: &AppState, message: &MessageInfo, _query: &str) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::new();
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    let sender = if message.mine {
+        state.self_display_name.borrow().clone()
+    } else {
+        state
+            .sender_names
+            .borrow()
+            .get(&message.from)
+            .cloned()
+            .unwrap_or_else(|| peer_display_name(state, &message.from))
+    };
+    let meta = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dim-label", "caption"])
+        .label(format!(
+            "{} · {} {}",
+            sender,
+            messages::format_day_separator(message.created_time),
+            messages::format_msg_time(message.created_time)
+        ))
+        .build();
+    let snippet = if message.text.is_empty() {
+        message.file_name.as_deref().unwrap_or("")
+    } else {
+        &message.text
+    };
+    let text = gtk::Label::builder()
+        .label(snippet)
+        .xalign(0.0)
+        .wrap(true)
+        .lines(3)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    content.append(&meta);
+    content.append(&text);
+    row.set_child(Some(&content));
+    row
 }
 
 pub(super) fn close(state: &AppState) {

@@ -30,6 +30,7 @@ fn apply_messages_inner(state: &AppState, mut messages: Vec<MessageInfo>) {
         .iter()
         .map(|message| unsend::masked(state, message))
         .collect();
+    image_groups::drop_unsent_members(&mut messages);
     // 取得中に届いたイベントを、先に開始した履歴の応答で消さない。
     let oldest_fetched = messages.iter().map(|m| m.created_time).min().unwrap_or(0);
     let existing_events: Vec<_> = state
@@ -201,8 +202,13 @@ pub(super) fn recover_message(state: &AppState, account: &str, msg: &MessageInfo
 }
 
 /// Swap the rows of a shown message for ones built from `msg`.
-fn replace_shown_message(state: &AppState, msg: &MessageInfo) -> bool {
+pub(super) fn replace_shown_message(state: &AppState, msg: &MessageInfo) -> bool {
+    // A photo in a grid is redrawn inside its grid.
+    if image_groups::replace(state, msg) {
+        return true;
+    }
     let last_day = state.last_msg_day.borrow().clone();
+    let tail = image_groups::tail(state);
     let last_incoming = state.last_incoming_id.borrow().clone();
     let ready_path = state.media_ready_paths.borrow().get(&msg.id).cloned();
     let replaced = state.message_list.replace_message(
@@ -224,6 +230,7 @@ fn replace_shown_message(state: &AppState, msg: &MessageInfo) -> bool {
     );
     *state.last_msg_day.borrow_mut() = last_day;
     *state.last_incoming_id.borrow_mut() = last_incoming;
+    image_groups::restore_tail(state, tail);
     if let Some(path) = ready_path {
         state
             .media_ready_paths
@@ -398,6 +405,9 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
     if !msg.id.is_empty() && !state.seen_msg_ids.borrow_mut().insert(msg.id.clone()) {
         return;
     }
+    if image_groups::absorbs_unsent(state, msg) {
+        return;
+    }
 
     // Prefer a path that already finished hydrating (race with list rebuild).
     let ready_path = {
@@ -433,6 +443,10 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
         .reply_messages
         .borrow_mut()
         .insert(msg.id.clone(), msg.clone());
+    // The next photo of a group drawn just above joins that grid.
+    if image_groups::take(state, msg) {
+        return;
+    }
     let list = &state.message_list;
 
     // Date separator like mobile LINE (Today / Yesterday / Fri, Jul 24).
@@ -506,15 +520,19 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
         bubble.add_css_class("line-bubble-pending");
         outer.add_css_class("line-msg-pending");
     }
+    // Each photo of a grid has its own slot, menu and reactions.
+    let grid = image_groups::start(state, msg, &row, &bubble);
 
-    let has_image = msg
-        .image_path
-        .as_deref()
-        .map(|p| std::path::Path::new(p).exists())
-        .unwrap_or(false);
-    let waiting_visual = (msg.content_type.eq_ignore_ascii_case("image")
-        || msg.content_type.eq_ignore_ascii_case("sticker")
-        || msg.content_type.eq_ignore_ascii_case("video"))
+    let has_image = !grid
+        && msg
+            .image_path
+            .as_deref()
+            .map(|p| std::path::Path::new(p).exists())
+            .unwrap_or(false);
+    let waiting_visual = !grid
+        && (msg.content_type.eq_ignore_ascii_case("image")
+            || msg.content_type.eq_ignore_ascii_case("sticker")
+            || msg.content_type.eq_ignore_ascii_case("video"))
         && !has_image;
     let is_audio = msg.content_type.eq_ignore_ascii_case("audio");
     let is_file = msg.content_type.eq_ignore_ascii_case("file");
@@ -529,9 +547,13 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
     if let Some(quote) = msg.reply_to.as_ref() {
         replies::append_quote(state, &bubble, quote);
     }
-    replies::wire_context(&bubble, msg);
+    if !grid {
+        replies::wire_context(&bubble, msg);
+    }
 
-    if msg.decryption_failed {
+    if grid {
+        // Drawn by image_groups.
+    } else if msg.decryption_failed {
         let label = gtk::Label::builder()
             .label(crate::i18n::t("message_decryption_failed"))
             .wrap(true)
@@ -644,7 +666,7 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
         }
     }
 
-    if !msg.id.is_empty() && message_tracks_media(msg) {
+    if !grid && !msg.id.is_empty() && message_tracks_media(msg) {
         state
             .media_slots
             .borrow_mut()
@@ -673,7 +695,10 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
         .halign(bubble.halign())
         .build();
     bubble_column.append(&bubble);
-    bubble_column.append(&reactions::strip(state, msg, &bubble));
+    // A grid's photos are replied to and reacted to one by one, from their menus.
+    if !grid {
+        bubble_column.append(&reactions::strip(state, msg, &bubble));
+    }
     let bubble = bubble_column;
 
     if msg.mine {
@@ -683,7 +708,7 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
             .halign(gtk::Align::End)
             .hexpand(true)
             .build();
-        if let Some(reply) = replies::button(msg) {
+        if let Some(reply) = replies::button(msg).filter(|_| !grid) {
             let content = gtk::Box::builder()
                 .orientation(gtk::Orientation::Horizontal)
                 .spacing(6)
@@ -762,10 +787,10 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
             .halign(gtk::Align::Start)
             .css_classes(["line-message-actions"])
             .build();
-        if let Some(reply) = replies::button(msg) {
+        if let Some(reply) = replies::button(msg).filter(|_| !grid) {
             actions.append(&reply);
         }
-        if let Some(react) = reactions::button(msg) {
+        if let Some(react) = reactions::button(msg).filter(|_| !grid) {
             actions.append(&react);
         }
         if actions.first_child().is_some() {
@@ -1445,6 +1470,9 @@ pub(super) fn attach_audio_to_slot(state: &AppState, message_id: &str, path: &st
         file_path: Some(path.to_string()),
         duration_ms,
         flex: None,
+        sticker_id: None,
+        sticker_package_id: None,
+        image_group: None,
         call_history: None,
         decryption_failed: false,
         reply_to: None,
@@ -1671,6 +1699,7 @@ pub(super) fn clear_messages(state: &AppState) {
     state.message_list.clear();
     state.media_slots.borrow_mut().clear();
     state.media_msgs.borrow_mut().clear();
+    image_groups::clear(state);
     state.receipt_slots.borrow_mut().clear();
     read_details::close();
     state.sender_labels.borrow_mut().clear();
@@ -2000,6 +2029,8 @@ pub(super) fn ensure_new_message_separator(state: &AppState) {
     sep_row.append(&row_box);
     state.message_list.append(&sep_row);
     *state.new_sep_row.borrow_mut() = Some(sep_row);
+    // A photo arriving below the marker starts its own grid.
+    image_groups::end_tail(state);
 }
 
 pub(super) fn dismiss_new_marker(state: &AppState) {

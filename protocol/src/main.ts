@@ -3,6 +3,12 @@ import {
   searchContext,
   searchMessages,
 } from "./message_search.ts";
+import {
+  createGlobalSearch,
+  GLOBAL_CACHE_IDLE_MS,
+  globalSearchChats,
+} from "./global_search.ts";
+import { exportMessages, exportSenderNames } from "./history_export.ts";
 import { lineMentions } from "./mentions.ts";
 /**
  * LINE protocol sidecar for line-gtk.
@@ -17,7 +23,13 @@ import { readMessageFile, writeMessageFile } from "./message_store.ts";
 import { AuthStore, LineDevice, restoreSessionWithFallback } from "./auth.ts";
 import { emailLoginError } from "./email_login.ts";
 import { CachePolicy, policyFor } from "./cache_policy.ts";
-import { contactKind, picturePathOf, profileUrl } from "./contacts.ts";
+import {
+  contactDisplayName,
+  contactKind,
+  picturePathOf,
+  profileUrl,
+  refreshedContact,
+} from "./contacts.ts";
 import { locationPayload } from "./locations.ts";
 import { coerceI64, conversationMid, normalizeRaw } from "./messages.ts";
 import {
@@ -97,6 +109,7 @@ import { createSharedAttachmentCache } from "./shared_media_cache.ts";
 import { installHttpTrace } from "./http_trace.ts";
 
 installHttpTrace();
+import { imageGroupOf } from "./image_groups.ts";
 
 type Json = Record<string, unknown>;
 
@@ -585,6 +598,34 @@ function sharedSession() {
   return { accountMid: myMid(), owner: sharedOwner };
 }
 
+const globalSearch = createGlobalSearch({
+  session: sharedSession,
+  stamp: async (chatMid) => {
+    try {
+      const info = await Deno.stat(join(msgDiskDir, `${chatMid}.json`));
+      return `${info.mtime?.getTime() ?? 0}:${info.size}`;
+    } catch {
+      return null;
+    }
+  },
+  disk: async (chatMid) => {
+    const raw = await readMessageFile(msgDiskDir, chatMid, cacheKey);
+    return {
+      accountMid: raw.accountMid,
+      messages: Array.isArray(raw.messages)
+        ? restoreCachedMessages(raw.messages as Json[])
+        : [],
+    };
+  },
+  memory: (chatMid) => msgCache.get(chatMid)?.messages ?? [],
+  mask: (chatMid, messages) => unsends.mask(chatMid, messages),
+  idle: (drop) => {
+    const timer = setTimeout(drop, GLOBAL_CACHE_IDLE_MS);
+    Deno.unrefTimer(timer);
+    return () => clearTimeout(timer);
+  },
+});
+
 async function sharedHistoryPage(
   chatMid: string,
   anchor: SharedMediaAnchor | null,
@@ -873,7 +914,10 @@ const commands = createCommandService({
   },
   getClient: () => authDead ? null : client,
   setClient: (next) => {
-    if (client !== next) msgCache.clear();
+    if (client !== next) {
+      msgCache.clear();
+      globalSearch.clear();
+    }
     client = next;
   },
   isListening: () => listening,
@@ -1393,7 +1437,7 @@ async function refreshContactIndex(force = false) {
         if (!mid) continue;
         const kind = contactKind(c, contactIndex.get(mid)?.kind);
         contactIndex.set(mid, {
-          name: c.displayName || mid,
+          name: contactDisplayName(c, mid),
           picturePath: c.picturePath ?? null,
           kind,
           muted: !!(c as { notificationDisabled?: boolean })
@@ -1406,7 +1450,7 @@ async function refreshContactIndex(force = false) {
         try {
           const c = await client.base.talk.getContact({ mid });
           contactIndex.set(mid, {
-            name: c.displayName || mid,
+            name: contactDisplayName(c, mid),
             picturePath: c.picturePath ?? null,
             kind: contactKind(c, contactIndex.get(mid)?.kind),
             muted: !!(c as { notificationDisabled?: boolean })
@@ -1682,6 +1726,7 @@ async function summarizeTalkMessage(
     stickerId: stkId || null,
     stickerPackageId: stkPkg || null,
     flex,
+    imageGroup: imageGroupOf(meta),
     durationMs: meta.DURATION ? Number(meta.DURATION) : null,
     needsMedia: (contentType === "IMAGE" || contentType === "VIDEO" ||
         contentType === "STICKER")
@@ -1748,6 +1793,7 @@ async function summarizeRawMessage(
       stickerId: meta.STKID || null,
       stickerPackageId: meta.STKPKGID || null,
       flex: contentType === "FLEX" ? extractFlex(meta) : null,
+      imageGroup: imageGroupOf(meta),
       durationMs: callHistory?.durationMs ??
         (meta.DURATION ? Number(meta.DURATION) : null),
       needsMedia: contentType === "IMAGE" || contentType === "VIDEO" ||
@@ -2159,7 +2205,7 @@ async function resolveContactInfo(mid: string): Promise<{
     }
     const c = await client.base.talk.getContact({ mid });
     const info = {
-      name: c.displayName || mid,
+      name: contactDisplayName(c, mid),
       picturePath: c.picturePath ?? null,
       kind: mid.startsWith("c") ? "group" : contactKind(c, cached?.kind),
       muted: !!(c as { notificationDisabled?: boolean }).notificationDisabled,
@@ -2229,12 +2275,44 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
-async function upsertChatFromContact(mid: string) {
+/**
+ * Re-reads one user contact, so a new name or rename replaces the cached one.
+ * Returns whether their profile picture changed.
+ */
+async function refreshContact(mid: string): Promise<boolean> {
+  if (!client || !mid.startsWith("u")) return false;
+  const c = await client.base.talk.getContact({ mid });
+  const { entry, pictureChanged } = refreshedContact(
+    mid,
+    c as unknown as Record<string, unknown>,
+    contactIndex.get(mid),
+  );
+  contactIndex.set(mid, entry);
+  await saveDiskContacts();
+  return pictureChanged;
+}
+
+async function upsertChatFromContact(
+  mid: string,
+  options: { existingOnly?: boolean; refresh?: boolean } = {},
+) {
   if (!mid || (!mid.startsWith("u") && !mid.startsWith("c"))) return;
+  let pictureChanged = false;
+  if (options.refresh && contactIndex.has(mid)) {
+    try {
+      pictureChanged = await refreshContact(mid);
+    } catch (error) {
+      console.error("[contact-refresh]", mid, error);
+    }
+  }
+  if (
+    options.existingOnly && !chatCache?.chats.some((x) => x.mid === mid)
+  ) return;
   const info = await resolveContactInfo(mid);
   const avatarPath = await existingFile(join(avatarDir, `${mid}.jpg`));
   if (!chatCache) chatCache = { at: Date.now(), chats: [] };
   const previous = chatCache.chats.find((x) => x.mid === mid);
+  if (options.existingOnly && !previous) return;
   const created = !previous;
   const row = contactChatRow(
     mid,
@@ -2254,7 +2332,24 @@ async function upsertChatFromContact(mid: string) {
     console.error("[chat-contact-cache]", mid, error);
   }
   emitEvent("chat_upsert", { chat: row, created });
-  if (row.picturePath && !row.avatarPath) hydrateAvatars([row]);
+  if (pictureChanged && row.picturePath) {
+    // The picture saved for them is the old one: fetch the new one over it.
+    void refreshAvatar(row);
+  } else if (row.picturePath && !row.avatarPath) hydrateAvatars([row]);
+}
+
+async function refreshAvatar(row: ChatRow) {
+  const path = await avatarPathFor(row.mid, row.picturePath, { fresh: true });
+  if (!path) return;
+  row.avatarPath = path;
+  const cached = chatCache?.chats.find((x) => x.mid === row.mid);
+  if (cached) cached.avatarPath = path;
+  emitEvent("avatar_ready", { mid: row.mid, avatarPath: path });
+  try {
+    await saveChatCache();
+  } catch (error) {
+    console.error("[chat-avatar-cache]", error);
+  }
 }
 
 /**
@@ -2596,6 +2691,73 @@ async function handle(req: Json) {
         ok(id, result);
         break;
       }
+      case "warm_message_search":
+        ok(id, await globalSearch.warm(globalSearchChats(params.chatMids)));
+        break;
+      case "search_all_messages": {
+        const owner = sharedSession();
+        if (!owner) throw new Error("not_logged_in");
+        const page = await globalSearch.search(
+          globalSearchChats(params.chatMids),
+          String(params.query ?? ""),
+          Number(params.offset ?? 0),
+        );
+        const groups = [];
+        for (const group of page.groups) {
+          groups.push({
+            ...group,
+            messages: await messageView.forUiMessages(group.messages),
+          });
+        }
+        if (sharedSession()?.owner !== owner.owner) {
+          throw new Error("message_search_cancelled");
+        }
+        ok(id, { ...page, groups });
+        break;
+      }
+      case "export_chat_history": {
+        const chatMid = String(params.chatMid ?? "");
+        if (!/^[ucr][A-Za-z0-9_-]{1,128}$/.test(chatMid)) {
+          throw new Error("invalid_chat");
+        }
+        const owner = sharedSession();
+        if (!owner) throw new Error("not_logged_in");
+        // Only what this machine saved: nothing is fetched from LINE here,
+        // not even the names of senders this machine has never seen.
+        const saved = await loadSearchHistory({
+          session: sharedSession,
+          disk: async () => {
+            const raw = await readMessageFile(msgDiskDir, chatMid, cacheKey);
+            return {
+              accountMid: raw.accountMid,
+              messages: Array.isArray(raw.messages)
+                ? restoreCachedMessages(raw.messages as Json[])
+                : [],
+            };
+          },
+          memory: () => msgCache.get(chatMid)?.messages ?? [],
+          mask: (history) => unsends.mask(chatMid, history),
+        });
+        // Group events seen live are kept apart from the history, as in the
+        // chat view.
+        const messages = exportMessages(
+          await chatEvents.merge(chatMid, saved.map(normalizeChatEvent), {
+            observe: false,
+          }),
+        );
+        if (sharedSession()?.owner !== owner.owner) {
+          throw new Error("message_search_cancelled");
+        }
+        ok(id, {
+          chatMid,
+          messages,
+          names: exportSenderNames(
+            messages,
+            (mid) => contactIndex.get(mid)?.name,
+          ),
+        });
+        break;
+      }
       case "load_cached_messages": {
         const chatMid = String(params.chatMid ?? "");
         const limit = Math.max(1, Math.min(Number(params.limit ?? 40), 200));
@@ -2824,6 +2986,7 @@ async function handle(req: Json) {
           String(params.filePath ?? ""),
           typeof params.oType === "string" ? params.oType : "auto",
           params.durationMs != null ? Number(params.durationMs) : undefined,
+          typeof params.fileName === "string" ? params.fileName : undefined,
         );
         break;
       case "download_media":
@@ -3072,6 +3235,8 @@ async function handle(req: Json) {
         if (kind === "stickers" || kind === "all") {
           await stickerLibrary.clearPreviews();
         }
+        // Files only: folders such as media/forwarded hold attachments that
+        // are still waiting in a draft.
         const wipe = async (dir: string) => {
           try {
             for await (const e of Deno.readDir(dir)) {
@@ -3102,12 +3267,46 @@ async function handle(req: Json) {
           contactIndex.clear();
           contactsAt = 0;
         }
-        if (kind === "messages" || kind === "all") msgCache.clear();
+        if (kind === "messages" || kind === "all") {
+          msgCache.clear();
+          globalSearch.clear();
+        }
         ok(id, { cleared: kind });
         break;
       }
       case "list_friends": {
         await doListFriends(id, !!params.force);
+        break;
+      }
+      case "rename_friend": {
+        if (!client) {
+          fail(id, "not_logged_in");
+          break;
+        }
+        const mid = String(params.mid ?? "");
+        if (!/^u[A-Za-z0-9_-]{1,128}$/.test(mid)) {
+          fail(id, "rename_dm_only");
+          break;
+        }
+        // An empty name clears the rename and shows their own name again.
+        const name = String(params.name ?? "").trim().slice(0, 100);
+        try {
+          await client.base.talk.updateContactSetting({
+            reqSeq: await client.base.getReqseq(),
+            mid,
+            flag: "CONTACT_SETTING_DISPLAY_NAME_OVERRIDE",
+            value: name,
+          });
+          await refreshContact(mid);
+          const shown = contactIndex.get(mid)?.name || name || mid;
+          messageSenders.refresh(mid);
+          await upsertChatFromContact(mid, { existingOnly: true });
+          const friends = await buildFriendsList();
+          emitEvent("friends_updated", { friends, count: friends.length });
+          ok(id, { mid, name: shown });
+        } catch (e) {
+          fail(id, e instanceof Error ? e.message : String(e));
+        }
         break;
       }
       case "add_friend": {
@@ -3225,6 +3424,7 @@ async function handle(req: Json) {
         listening = false;
         chatCache = null;
         msgCache.clear();
+        globalSearch.clear();
         bootAccountMid = "";
         try {
           await Deno.remove(bootSessionPath);

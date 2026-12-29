@@ -43,6 +43,9 @@ pub(super) fn send_sticker_now(
                     file_path: None,
                     duration_ms: None,
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to: None,
@@ -339,12 +342,11 @@ pub(super) fn try_send_local_media_path(state: &AppState, path: PathBuf) -> bool
     let path_str = cached.to_string_lossy().to_string();
     let file_name = path
         .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file")
-        .to_string();
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_string());
     match state
         .sidecar
-        .send_media(&chat_mid, &path_str, o_type, duration_ms)
+        .send_media(&chat_mid, &path_str, o_type, duration_ms, Some(&file_name))
     {
         Ok(id) => {
             let (content_type, text, image_path, audio_path, file_path) = match o_type {
@@ -400,6 +402,9 @@ pub(super) fn try_send_local_media_path(state: &AppState, path: PathBuf) -> bool
                     file_path,
                     duration_ms: duration_ms.map(|v| v as i64),
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to: None,
@@ -626,6 +631,9 @@ pub(super) fn finish_voice_record(state: &AppState, send: bool) {
                     file_path: Some(path_str),
                     duration_ms: Some(duration_ms as i64),
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to: None,

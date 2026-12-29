@@ -371,7 +371,7 @@ fn preview_arrow(window: &gtk::Window, icon: &str) -> gtk::Button {
     .unwrap()
 }
 
-pub(super) fn settle() {
+pub(in crate::ui) fn settle() {
     let context = glib::MainContext::default();
     let until = Instant::now() + Duration::from_millis(250);
     while Instant::now() < until {
@@ -437,7 +437,7 @@ fn message(id: u32) -> MessageInfo {
     serde_json::from_value(message_json(id)).unwrap()
 }
 
-pub(super) fn message_json(id: u32) -> serde_json::Value {
+pub(in crate::ui) fn message_json(id: u32) -> serde_json::Value {
     serde_json::json!({
         "id": id.to_string(), "from": "u-friend", "to": "c-fixture",
         "text": format!("Tin nhắn {id}"), "createdTime": 1700000000000_i64 + i64::from(id) * 1000,
@@ -445,7 +445,7 @@ pub(super) fn message_json(id: u32) -> serde_json::Value {
     })
 }
 
-fn screenshot(state: &AppState, path: &std::path::Path) {
+pub(super) fn screenshot(state: &AppState, path: &std::path::Path) {
     let paintable = gtk::WidgetPaintable::new(Some(&state.window));
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(
@@ -460,7 +460,7 @@ fn screenshot(state: &AppState, path: &std::path::Path) {
     renderer.unrealize();
 }
 
-pub(super) fn fixture_state(tag: &str) -> (AppState, std::path::PathBuf) {
+pub(in crate::ui) fn fixture_state(tag: &str) -> (AppState, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     libadwaita::init().unwrap();
     let root = std::env::temp_dir().join(format!("linegtk-history-{tag}-{}", std::process::id()));

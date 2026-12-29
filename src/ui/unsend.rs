@@ -88,7 +88,10 @@ pub(super) fn apply(state: &AppState, account: &str, chat_mid: &str, id: &str) {
             .borrow_mut()
             .insert(id.into(), masked(state, &original));
     }
-    if let Some(row) = state.message_rows.borrow().get(id) {
+    // A photo in a grid leaves the grid; the row stays for the other photos.
+    if !image_groups::remove(state, id)
+        && let Some(row) = state.message_rows.borrow().get(id)
+    {
         placeholder(row);
     }
     state.media_slots.borrow_mut().remove(id);

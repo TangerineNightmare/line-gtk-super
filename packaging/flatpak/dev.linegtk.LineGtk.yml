@@ -14,6 +14,7 @@ finish-args:
   - --talk-name=org.freedesktop.secrets
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=com.canonical.Unity
   - --filesystem=xdg-run/discord-ipc-0
 
 modules:

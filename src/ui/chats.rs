@@ -282,6 +282,13 @@ pub(super) fn upsert_chat_row(state: &AppState, chat: ChatInfo) {
                 attach_texture_async(img, path.to_string(), 72);
             }
         }
+        // A rename, here or on another device, also retitles the open chat.
+        if !chat.name.is_empty()
+            && chat.name != mid
+            && state.current_chat.borrow().as_deref() == Some(mid.as_str())
+        {
+            state.chat_title.set_text(&chat.name);
+        }
         chat_filter::refresh(state);
         return;
     }

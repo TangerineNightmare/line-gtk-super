@@ -81,6 +81,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 
 - [x] 1:1, group, and multi-person chats, official accounts, friends list, add friend by LINE ID, and user profiles
 - [x] Text, photos, videos, voice messages, files, stickers, Flex cards, and link preview cards
+- [x] Photos sent together appear as one grid, as in LINE; right-click a photo to reply to, react to, forward, or save it
 - [x] Quoted replies, jump to the original message, jump to the last read message, and older-history paging by scrolling
 - [x] Copy a whole message or select part of it; unsend your own messages and apply unsends from other devices
 - [x] Six standard LINE reactions and LINE emoji reactions, with a who-reacted list
@@ -88,9 +89,15 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Unicode emoji input and inline display of received LINE emoji
 - [x] Native LINE text polls: view, vote, and create with multiple choice, anonymous votes, member-added options, and a closing date
 - [x] In-chat message search over saved history, 50 results per page, with jump to the message
+- [x] Export a chat's saved history to a .txt file laid out like LINE's own export, or to a .csv for spreadsheets, from conversation settings (**Export history…**); photos, stickers and files become placeholders such as [Photo], and only messages saved on this computer are included
 - [x] Chat filters, name/preview search, pinning, hiding, blocking, muting, and per-account persistence
 - [x] Read-receipt pause globally or per contact, mark read up to now, and unread sync from other devices
 - [x] Drafts, attachment previews, paste and drag-and-drop, and messages queued while reconnecting
+- [x] Forward a text, sticker, photo, video, or file from its right-click menu: pick a chat, and text or attachments wait in the composer until you press Send (a sticker is sent as soon as you pick)
+- [x] Rename a friend from conversation settings; the name is saved to your LINE account like a rename on your phone, and renames made on your phone show here too
+- [x] One search for chats, friends and messages in every chat (Ctrl+K, or Ctrl+Shift+F for messages only; saved history only, grouped by chat, hidden chats left out)
+- [x] Jump to the next or previous unread chat with Alt+Shift+Down/Up
+- [x] Remind me later from a message's right-click menu (in 1 hour, in 3 hours, or tomorrow at 9:00): a desktop notification opens the chat at that message, and reminders due while the app was closed show at the next sign-in
 - [x] [Safer text sends](docs/messaging-m0.md): unknown outcomes remain visible; check the destination before resending, with no automatic replay after timeouts
 
 **Stickers and emoji**
@@ -115,6 +122,7 @@ Everything checked below is implemented in the current Line-GTK feature set. The
 - [x] Desktop notifications with sender/group titles, sticker images, mention titles, sound, volume, and per-chat mute
 - [x] [Reply from notifications](docs/notification-replies.md) in a separate composer, preserving the active chat and its draft
 - [x] System tray with recent chats, unread badge, mute timers, close-to-tray, and autostart
+- [x] Unread count on the dock/taskbar icon (KDE Plasma, Ubuntu Dock, Dash to Dock, Plank), which asks for attention on an unread mention
 - [x] Resume after sleep and network recovery, reconnect retries, stalled-receiver detection, and cached chats at startup
 - [x] Discord Rich Presence, themes, font and UI scaling, animations, and English (default), Thai, Vietnamese, and Japanese UI
 - [x] Message translation (click or per-chat automatic) through a LibreTranslate-compatible server
@@ -139,8 +147,7 @@ These are native LINE features this client does not provide. The experimental vo
 
 - [ ] Creating groups, leaving or deleting groups, removing members, renaming, changing group pictures, and invitation-link controls
 - [ ] Group Notes/posts and group album management
-- [ ] Forwarding and sharing messages, multi-select actions, and pinning individual messages
-- [ ] Full-text search across all chats (search is per conversation and limited to saved history)
+- [ ] Sharing messages to other apps, forwarding several messages at once, multi-select actions, and pinning individual messages
 - [ ] Per-chat backgrounds/themes, typing replies directly inside notifications, and message effects
 - [ ] Keep, Keep Memo, and saving messages to Keep
 - [ ] Official-account rich menus, buttons, and quick replies

@@ -45,7 +45,14 @@ fn request_timeout(method: &str) -> Duration {
             | "adopt_sticker_library"
     ) {
         Duration::from_secs(600)
-    } else if matches!(method, "preview_sticker_pack" | "prepare_sticker_image") {
+    } else if matches!(
+        method,
+        "preview_sticker_pack"
+            | "prepare_sticker_image"
+            | "export_chat_history"
+            | "search_all_messages"
+            | "warm_message_search"
+    ) {
         Duration::from_secs(120)
     } else {
         REQUEST_TIMEOUT
@@ -510,6 +517,7 @@ impl Sidecar {
         file_path: &str,
         o_type: &str,
         duration_ms: Option<u64>,
+        file_name: Option<&str>,
     ) -> Result<u64> {
         let mut params = json!({
             "chatMid": chat_mid,
@@ -518,6 +526,10 @@ impl Sidecar {
         });
         if let Some(ms) = duration_ms {
             params["durationMs"] = json!(ms);
+        }
+        // `file_path` is a cache copy; LINE shows the name the person picked.
+        if let Some(name) = file_name {
+            params["fileName"] = json!(name);
         }
         self.request_with_timeout("send_media", Some(params), upload_timeout(file_path))
     }

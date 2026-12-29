@@ -8,6 +8,7 @@ mod call_window;
 mod calls;
 mod chat_events;
 mod chat_filter;
+mod chat_picker;
 mod chat_snapshots;
 mod chats;
 mod composer;
@@ -21,9 +22,13 @@ mod emoji_view;
 mod emojis;
 mod events;
 mod flex;
+mod friend_rename;
 mod friends;
+mod global_search;
 mod hidden_chats;
 mod history;
+mod history_export;
+mod image_groups;
 mod line_polls;
 mod link_policy;
 mod link_previews;
@@ -33,6 +38,8 @@ mod media;
 mod media_gallery;
 mod mentions;
 mod message_copy;
+mod message_forward;
+mod message_reminders;
 mod message_search;
 mod message_senders;
 mod messages;
@@ -56,6 +63,7 @@ mod sticker_image_editor;
 mod sticker_library;
 mod sticker_preview;
 mod translate;
+mod unread_nav;
 mod unread_sync;
 mod unsend;
 mod user_profile;
@@ -100,17 +108,24 @@ pub fn run(repo_root: PathBuf, data_dir: PathBuf, background: bool) -> Result<()
             .into_iter()
             .find(|w| w.is::<ApplicationWindow>())
         {
-            // A hidden autostart launch must not pop a running instance's window open.
-            if !background {
-                window.set_visible(true);
-                window.present();
-            }
+            // Only a later launch reaches here, forwarded from another process.
+            // `background` belongs to this primary's own start, not to that
+            // launch, so it must not decide; background launches never forward.
+            window.set_visible(true);
+            window.present();
             return;
         }
         if let Err(e) = build_ui(app, repo_root.clone(), data_dir.clone(), background) {
             eprintln!("failed to start UI: {e:#}");
         }
     });
+
+    // A hidden autostart launch must not pop a running instance's window open,
+    // so it exits instead of forwarding an activation to that instance.
+    if background && app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+        tracing::info!("LINE GTK is already running; background launch exits");
+        return Ok(());
+    }
 
     // GApplication rejects options it does not know, so leave our own flag out.
     let args: Vec<String> = std::env::args()
@@ -260,6 +275,7 @@ fn build_ui(
         chat_event_labels: Rc::new(RefCell::new(Vec::new())),
         sender_labels: Rc::new(RefCell::new(HashMap::new())),
         media_slots: Rc::new(RefCell::new(HashMap::new())),
+        image_grids: Rc::new(RefCell::new(image_groups::ImageGrids::default())),
         media_msgs: Rc::new(RefCell::new(HashMap::new())),
         receipt_slots: Rc::new(RefCell::new(HashMap::new())),
         reader_avatars: Rc::new(RefCell::new(HashMap::new())),
@@ -269,6 +285,8 @@ fn build_ui(
         last_incoming_id: Rc::new(RefCell::new(None)),
         peer_reads: Rc::new(RefCell::new(crate::read_receipts::ReadReceipts::default())),
         unread_sync: Rc::new(RefCell::new(unread_sync::UnreadSync::default())),
+        unread_mentions: Rc::new(RefCell::new(HashSet::new())),
+        launcher_entry: Rc::new(RefCell::new(crate::launcher_entry::LauncherEntry::default())),
         restored_last_chat: Rc::new(RefCell::new(false)),
         cache_preview: Rc::new(RefCell::new(false)),
         outbox: Rc::new(RefCell::new(cache_boot::Outbox::default())),
@@ -296,6 +314,8 @@ fn build_ui(
         album_ui: Rc::new(RefCell::new(None)),
         message_search_btn: shell.message_search_btn,
         message_search_ui: Rc::new(RefCell::new(None)),
+        global_search_btn: shell.global_search_btn,
+        global_search_ui: Rc::new(RefCell::new(None)),
         shared_media_btn: shell.shared_media_btn,
         poll_create_btn: shell.poll_create_btn,
         conversation_settings_btn: shell.conversation_settings_btn,
@@ -386,6 +406,7 @@ fn build_ui(
     pinned_chats::wire(&state);
     conversation_settings::wire(&state);
     scheduled_replies::wire(&state);
+    history_export::wire(&state);
     apply_ui_language(&state);
     apply_ui_motion(&state);
     wire_sidebar(&state);
@@ -396,12 +417,16 @@ fn build_ui(
     message_copy::wire(&state);
     media::wire_menu_actions(&state);
     translate::wire(&state);
+    message_forward::wire(&state);
+    global_search::wire(&state);
+    message_reminders::wire(&state);
     mentions::wire(&state);
     unsend::wire(&state);
     reactions::wire(&state);
     wire_scroll_pin(&state);
     history::wire(&state);
     wire_notification_actions(&state);
+    unread_nav::wire(&state);
     resume_sync::wire(&state);
     sync_tray(&state);
     apply_close_behavior(&state);
@@ -667,7 +692,29 @@ fn notifications_allowed(state: &AppState) -> bool {
     notifications_muted_until_epoch(state) == 0
 }
 
+/// Unread count and mention alert on the dock / taskbar icon.
+fn refresh_launcher_badge(state: &AppState) {
+    let badge = {
+        let chats = state.chats.borrow();
+        let mut mentions = state.unread_mentions.borrow_mut();
+        // A chat that has been read drops its mention, wherever the read came from.
+        mentions.retain(|mid| chats.iter().any(|chat| chat.mid == *mid && chat.unread > 0));
+        crate::launcher_entry::Badge::from_chats(
+            chats.iter().map(|chat| crate::launcher_entry::BadgeChat {
+                unread: chat.unread,
+                muted: chat.muted,
+                hidden: hidden_chats::is_hidden(state, &chat.mid),
+                mentioned: mentions.contains(&chat.mid),
+            }),
+            notifications_allowed(state),
+        )
+    };
+    state.launcher_entry.borrow_mut().set(badge);
+}
+
+/// Every unread change ends here, so the dock badge follows the tray.
 fn refresh_tray_menu(state: &AppState) {
+    refresh_launcher_badge(state);
     let tray = state.tray.borrow();
     let Some(ctl) = tray.as_ref() else {
         return;
@@ -1230,6 +1277,9 @@ fn send_current(state: &AppState) {
                     file_path: None,
                     duration_ms: None,
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to,
@@ -1339,6 +1389,13 @@ fn apply_ui_language(state: &AppState) {
     state
         .message_search_btn
         .set_tooltip_text(Some(&crate::i18n::t("message_search")));
+    let search_everything = crate::i18n::t("search_everything_placeholder");
+    state
+        .global_search_btn
+        .set_tooltip_text(Some(&search_everything));
+    state
+        .global_search_btn
+        .update_property(&[gtk::accessible::Property::Label(&search_everything)]);
     state.album_btn.set_label(&crate::i18n::t("albums"));
     state
         .shared_media_btn
@@ -1771,6 +1828,10 @@ fn wire_actions(state: &AppState) {
                 Rc::new(move || {
                     sync_discord_rpc(&s2);
                 })
+            },
+            on_notifications: {
+                let s2 = s.clone();
+                Rc::new(move || refresh_launcher_badge(&s2))
             },
             toast: {
                 let s2 = s.clone();

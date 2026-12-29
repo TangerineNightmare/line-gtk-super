@@ -93,6 +93,7 @@ pub(super) struct AppState {
     pub chat_event_labels: Rc<RefCell<Vec<(crate::protocol::ChatEventInfo, gtk::Label)>>>,
     pub sender_labels: Rc<RefCell<HashMap<String, Vec<gtk::Label>>>>,
     pub media_slots: Rc<RefCell<HashMap<String, gtk::Box>>>,
+    pub image_grids: Rc<RefCell<super::image_groups::ImageGrids>>,
     pub media_msgs: Rc<RefCell<HashMap<String, MessageInfo>>>,
     pub receipt_slots: Rc<RefCell<HashMap<String, super::read_details::Slot>>>,
     pub reader_avatars: Rc<RefCell<HashMap<String, gtk::gdk::Texture>>>,
@@ -102,6 +103,9 @@ pub(super) struct AppState {
     pub last_incoming_id: Rc<RefCell<Option<String>>>,
     pub peer_reads: Rc<RefCell<crate::read_receipts::ReadReceipts>>,
     pub unread_sync: Rc<RefCell<super::unread_sync::UnreadSync>>,
+    /// Chats with an unread message that mentions the account or replies to it.
+    pub unread_mentions: Rc<RefCell<HashSet<String>>>,
+    pub launcher_entry: Rc<RefCell<crate::launcher_entry::LauncherEntry>>,
     pub restored_last_chat: Rc<RefCell<bool>>,
     /// Saved data is on screen and the first refresh has not finished.
     pub cache_preview: Rc<RefCell<bool>>,
@@ -129,6 +133,8 @@ pub(super) struct AppState {
     pub album_btn: gtk::Button,
     pub message_search_btn: gtk::Button,
     pub message_search_ui: Rc<RefCell<Option<Rc<super::message_search::SearchUi>>>>,
+    pub global_search_btn: gtk::Button,
+    pub global_search_ui: Rc<RefCell<Option<Rc<super::global_search::GlobalSearchUi>>>>,
     pub shared_media_btn: gtk::Button,
     pub poll_create_btn: gtk::Button,
     pub conversation_settings_btn: gtk::Button,
@@ -282,6 +288,7 @@ pub(super) enum Pending {
         account: String,
         chat_mid: String,
     },
+    RenameFriend,
     ResumeSync {
         generation: u64,
         account: String,
@@ -302,6 +309,17 @@ pub(super) enum Pending {
     MessageSearch {
         ui: std::rc::Weak<super::message_search::SearchUi>,
         generation: u64,
+    },
+    GlobalSearch {
+        ui: std::rc::Weak<super::global_search::GlobalSearchUi>,
+        generation: u64,
+    },
+    GlobalSearchFriends {
+        ui: std::rc::Weak<super::global_search::GlobalSearchUi>,
+    },
+    GlobalSearchWarm,
+    HistoryExport {
+        ui: std::rc::Weak<super::history_export::ExportUi>,
     },
     SharedMedia {
         ui: std::rc::Weak<super::shared_media::SharedMediaUi>,

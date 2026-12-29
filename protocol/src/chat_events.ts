@@ -398,7 +398,11 @@ export function createChatEvents(runtime: Runtime) {
     );
     return true;
   }
-  async function merge(chatMid: string, messages: Json[]): Promise<Json[]> {
+  async function merge(
+    chatMid: string,
+    messages: Json[],
+    options: { observe?: boolean } = {},
+  ): Promise<Json[]> {
     const account = runtime.selfMid();
     const client = runtime.getClient();
     if (!user(account) || !/^[cr]/.test(chatMid)) return messages;
@@ -413,7 +417,8 @@ export function createChatEvents(runtime: Runtime) {
     const events = loaded.filter((m) =>
       m.to === chatMid && m.createdTime >= oldest
     ).slice(-500);
-    events.forEach(observe);
+    // Looking up names may ask LINE; a history export must stay offline.
+    if (options.observe !== false) events.forEach(observe);
     const combined = new Map(messages.map((m) => [String(m.id), m]));
     const targets = (event: ChatEvent) => {
       const mids =

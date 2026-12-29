@@ -828,7 +828,10 @@ fn copy_photo(ui: &Rc<AlbumUi>, path: &str, dest: &std::path::Path, overwrite: b
                 } else {
                     crate::i18n::t("album_save_failed")
                 };
-                ui.toast.add_toast(libadwaita::Toast::new(&message));
+                // The path is shown as text: `&` or `<` in a folder name would
+                // otherwise break the toast's markup and hide it.
+                ui.toast
+                    .add_toast(libadwaita::Toast::new(&glib::markup_escape_text(&message)));
             }
         },
     );

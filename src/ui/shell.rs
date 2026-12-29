@@ -53,6 +53,7 @@ pub struct ShellWidgets {
     pub friends_btn: gtk::Button,
     pub album_btn: gtk::Button,
     pub message_search_btn: gtk::Button,
+    pub global_search_btn: gtk::Button,
     pub shared_media_btn: gtk::Button,
     pub poll_create_btn: gtk::Button,
     pub conversation_settings_btn: gtk::Button,
@@ -210,8 +211,30 @@ pub fn build_shell_page() -> ShellWidgets {
         .css_classes(["title-3", "line-side-title"])
         .build();
     let side_spinner = gtk::Spinner::new();
+    let global_search_content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    global_search_content.append(&gtk::Image::from_icon_name("system-search-symbolic"));
+    if let Some((key, modifiers)) = gtk::accelerator_parse(super::global_search::ACCELERATOR) {
+        global_search_content.append(
+            &gtk::Label::builder()
+                .label(gtk::accelerator_get_label(key, modifiers))
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .css_classes(["line-search-key"])
+                .build(),
+        );
+    }
+    let global_search_btn = gtk::Button::builder()
+        .child(&global_search_content)
+        .action_name("win.search-everything")
+        .tooltip_text(crate::i18n::t("search_everything_placeholder"))
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "line-global-search-launcher"])
+        .build();
+    global_search_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::t(
+        "search_everything_placeholder",
+    ))]);
     side_header.append(&side_title);
     side_header.append(&side_spinner);
+    side_header.append(&global_search_btn);
 
     let compact_search_btn = gtk::Button::builder()
         .icon_name("system-search-symbolic")
@@ -869,6 +892,7 @@ pub fn build_shell_page() -> ShellWidgets {
         friends_btn,
         album_btn,
         message_search_btn,
+        global_search_btn,
         shared_media_btn,
         poll_create_btn,
         conversation_settings_btn,
@@ -1053,6 +1077,75 @@ pub fn load_css() {
         .line-search {
             border-radius: 12px;
             margin-bottom: 4px;
+        }
+        .line-global-search-controls {
+            border-bottom: 1px solid @borders;
+            padding: 10px 16px 12px;
+            background: @headerbar_bg_color;
+        }
+        .line-search.line-global-search-entry {
+            min-height: 42px;
+            margin-bottom: 0;
+            font-size: 1.08em;
+        }
+        button.line-global-search-launcher {
+            padding: 4px 6px;
+            border-radius: 8px;
+            font-size: 0.85em;
+        }
+        .line-global-search-scopes {
+            background: alpha(currentColor, 0.06);
+            border-radius: 10px;
+            padding: 3px;
+        }
+        button.line-global-search-scope {
+            min-height: 28px;
+            padding: 0 7px;
+            border-radius: 7px;
+        }
+        button.line-global-search-scope:checked {
+            background: alpha(@accent_bg_color, 0.18);
+            color: @accent_color;
+        }
+        .line-global-search-content { padding: 14px 16px; }
+        .line-global-search-heading { padding: 0 3px; font-weight: 700; }
+        .line-global-search-group { background: alpha(@window_fg_color, 0.05); }
+        .line-global-search-list > row:focus:focus-visible {
+            background: alpha(@accent_bg_color, 0.16);
+            outline-offset: -2px;
+        }
+        .line-global-search-hints {
+            padding: 8px 16px;
+            border-top: 1px solid @borders;
+            background: @headerbar_bg_color;
+            font-size: 0.9em;
+        }
+        .line-search-key {
+            padding: 1px 5px;
+            border: 1px solid @borders;
+            border-radius: 5px;
+            font-weight: 600;
+        }
+        .line-search-meta { color: alpha(@window_fg_color, 0.80); }
+        .line-bubble.line-image-grid-bubble {
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            padding: 0;
+        }
+        .line-image-grid { border-radius: 14px; }
+        .line-image-tile {
+            border-radius: 12px;
+            background: alpha(@card_bg_color, 0.9);
+        }
+        .line-image-tile-slot .line-media-placeholder { margin: 6px; }
+        .line-image-tile-reactions { margin: 4px; }
+        .line-image-tile-more {
+            background: alpha(black, 0.45);
+            color: white;
+            font-size: 1.6em;
+            font-weight: 700;
+            border-radius: 12px;
         }
         .line-call-locked {
             opacity: 0.38;

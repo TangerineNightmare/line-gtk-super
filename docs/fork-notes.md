@@ -28,13 +28,17 @@ At the time of the fork, upstream had these open pull requests, all based on ups
 | Translate messages through a LibreTranslate-compatible server | See [translation.md](translation.md) |
 | Send E2EE videos the way the LINE app does | The LINE app rejected videos sent from Line-GTK (linejs #291); ports linejs 3.6.12's video upload fixes |
 | Rotate portrait phone videos on GTK older than 4.16 | GTK 4.14 (Ubuntu 24.04) ignores the rotation tag, so portrait clips played sideways in the viewer |
+| Seal text to users and groups from the first attempt | Text went out unsealed first and was only sealed on a retry; now sealed first, plain only when LINE says the peer can't take it |
+| Show the album save path in its toast as plain text | A folder name with `&` or `<` hid the toast |
 
 ## Ported from other forks
 
 Picked from [yuki-kanemaru/Line-GTK](https://github.com/yuki-kanemaru/Line-GTK),
 [yu88569/Line-yux](https://github.com/yu88569/Line-yux),
-[urguide/line-rust](https://github.com/urguide/line-rust) and
-[Coded5/Line-GTK](https://github.com/Coded5/Line-GTK). Clean cherry-picks keep their
+[urguide/line-rust](https://github.com/urguide/line-rust),
+[Coded5/Line-GTK](https://github.com/Coded5/Line-GTK),
+[WindyWin/Line-GTK](https://github.com/WindyWin/Line-GTK) and
+[ToRoPaPa/Line-GTK-TW](https://github.com/ToRoPaPa/Line-GTK-TW). Clean cherry-picks keep their
 author; hand ports name their source commit in the commit message. Nothing ported adds a
 prompt, a required dependency, a changed default or an automatic third-party request.
 
@@ -64,12 +68,27 @@ prompt, a required dependency, a changed default or an automatic third-party req
 | Page through history with the keyboard and show a jump button | urguide `88e8188`, `b079f07` | End is left to the composer while it has focus |
 | Render Flex message cards with their native layout | yux `9e9e5e6` | Images show a placeholder; nothing is fetched |
 | Update vendored linejs to 3.6.12 | — | Replaces the hand-ported video retag; thrift stays 0.20.0 |
+| Update vendored linejs to 3.6.14 | — | Group-key fix (linejs #301); undici 7.30.5 |
+| Keep sealed file names sealed and send plain media to non-E2EE peers | yux `9158ef7` | No plaintext `FILE_NAME` beside sealed files; Official Accounts get plain uploads |
+| Send files under the name they were picked with | WindyWin `7c31cb7` | |
+| Present the running window on a foreground launch | WindyWin `a34f108` | Cherry-pick. After a hidden autostart, the launcher showed nothing |
+| Refresh listed chats on profile updates instead of adding rows | after ToRoPaPa `13f11f7` | |
+| Jump to the next or previous unread chat with Alt+Shift+Down/Up | WindyWin `ec52bf2` | |
+| Show the unread count on the dock and taskbar icon | WindyWin `8f44e6d` | Unity LauncherEntry; muted and hidden chats left out |
+| Export a chat's saved history to a text file; CSV | WindyWin `2d92a0b`, `e73c17a` | From conversation settings; saved history only, nothing fetched |
+| Forward a message to another chat | WindyWin `6f3d4df` | Text and files wait in the composer; stickers send on pick |
+| Remind me about a message later | WindyWin `7e35dd2`, `dcf9804` | Ids and times only are saved; no notification-preview setting here, so it follows message notifications |
+| Rename a friend from conversation settings | after yux `85c7a8a`, `614e4ca` | LINE's own display-name override; yux's sidebar menu not ported |
+| Search chats, friends and saved messages from one window | WindyWin `02fe060`, `77f07ff`, `ccebc8b`, `0f8c93b`, `4b8c0be` | Ctrl+K and Ctrl+Shift+F; the sidebar chat filter stays |
+| Show photos sent together as one grid | WindyWin `da73bf4`, `a07fb64` | |
 
 Already present here, so not ported: the E2EE key checks of Coded5 `2348898`, `91732e3`,
 `69cafe7`; the listener stall watchdog of yux `91e0be1`; multi-line input (yuki `845d810`);
 LINE-emoji reactions with counts (yuki `4708e21`, `1b43675`); the paste queue (yuki
 `3d313d1`); jump-to-original and quote sender names (urguide `38464e2`, `c7ea2e7`,
-`9f3d779`); "Read" without a count in one-to-one chats (urguide `c1f51b7`).
+`9f3d779`); "Read" without a count in one-to-one chats (urguide `c1f51b7`); Shift+Enter
+for a new line (yux `facdc08`); stepping through photos in the viewer (ToRoPaPa `c396ea3`
+would replace the viewer, so it was left out).
 
 ## LINE gateway note
 
@@ -82,11 +101,11 @@ LINE fixes it. Letter Sealing message encryption is independent of this setting.
 ## Verification at fork time
 
 - `cargo clippy --all-targets --all-features -- -D warnings`: clean.
-- Rust tests: 213 passed, 34 ignored. Display fixtures and the live translation test are
+- Rust tests: 254 passed, 38 ignored. Display fixtures and the live translation test are
   ignored by default. (192 before the fork ports.)
-- `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 417 passed.
+- `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 473 passed.
   #12 reports 390; the 5 removed food-poll tests, the video fix and the fork ports bring
-  it to 417 (387 before the fork ports).
+  it to 473 (387 before the fork ports).
 - The Ubuntu 24.04 tarball starts in a clean `ubuntu:24.04` container that has only the
   runtime packages from `packaging/ubuntu/INSTALL.md` installed.
 - Used day to day on Ubuntu 24.04 for QR login, chat, and translation through LTEngine.

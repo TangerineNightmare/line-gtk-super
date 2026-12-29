@@ -24,6 +24,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 
 - [x] Trò chuyện 1:1, nhóm, nhiều người, tài khoản chính thức; danh sách bạn bè, thêm bạn bằng LINE ID và hồ sơ người dùng
 - [x] Văn bản, ảnh, video, tin nhắn thoại, tệp, sticker, thẻ Flex và thẻ xem trước liên kết
+- [x] Nhiều ảnh gửi cùng lúc hiện thành một lưới như trên LINE; nhấp chuột phải vào một ảnh để trả lời, thả cảm xúc, chuyển tiếp hoặc lưu ảnh đó
 - [x] Trả lời trích dẫn, mở tin gốc, nhảy đến tin đã đọc cuối và tải lịch sử cũ khi cuộn
 - [x] Sao chép toàn bộ hoặc một phần tin nhắn; thu hồi tin đã gửi và áp dụng thu hồi từ thiết bị khác
 - [x] Sáu biểu cảm LINE chuẩn và biểu cảm emoji LINE, kèm danh sách người đã biểu cảm
@@ -31,9 +32,15 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Chèn emoji Unicode và hiển thị emoji LINE nhận được trong nội dung
 - [x] Poll LINE gốc: xem, bình chọn và tạo poll văn bản với nhiều lựa chọn, ẩn danh, cho thành viên thêm lựa chọn và hạn chót
 - [x] Tìm tin nhắn trong cuộc trò chuyện trên lịch sử đã lưu, 50 kết quả mỗi trang, nhảy đến tin
+- [x] Xuất lịch sử đã lưu của một cuộc trò chuyện ra tệp .txt có bố cục giống bản xuất của LINE, hoặc tệp .csv để mở bằng bảng tính, từ menu cuộc trò chuyện (**Xuất lịch sử…**); ảnh, nhãn dán và tệp được ghi thành [Ảnh], [Nhãn dán], [Tệp], và chỉ gồm tin đã lưu trên máy này
 - [x] Lọc cuộc trò chuyện, tìm theo tên/bản xem trước, ghim, ẩn, chặn, tắt tiếng và lưu theo tài khoản
 - [x] Tạm dừng đã đọc toàn cục hoặc theo liên hệ, đánh dấu đã đọc đến hiện tại và đồng bộ chưa đọc từ thiết bị khác
 - [x] Bản nháp, xem trước tệp đính kèm, dán và kéo thả, và xếp tin nhắn chờ khi mất kết nối
+- [x] Chuyển tiếp chữ, nhãn dán, ảnh, video hay tệp từ menu chuột phải: chọn cuộc trò chuyện, chữ hoặc tệp nằm chờ trong ô soạn tin đến khi bạn bấm Gửi (nhãn dán được gửi ngay khi chọn)
+- [x] Đổi tên bạn bè từ cài đặt cuộc trò chuyện; tên được lưu vào tài khoản LINE như khi đổi trên điện thoại, và tên đổi trên điện thoại cũng hiện ở đây
+- [x] Một ô tìm kiếm cho cuộc trò chuyện, bạn bè và tin nhắn trong mọi cuộc trò chuyện (Ctrl+K, hoặc Ctrl+Shift+F chỉ tìm tin nhắn; chỉ lịch sử đã lưu, nhóm theo cuộc trò chuyện, bỏ qua cuộc trò chuyện ẩn)
+- [x] Nhảy đến cuộc trò chuyện chưa đọc kế tiếp hoặc trước đó bằng Alt+Shift+↓/↑
+- [x] Nhắc tôi sau từ menu chuột phải của tin nhắn (sau 1 giờ, sau 3 giờ hoặc 9:00 sáng mai): thông báo trên màn hình mở đúng cuộc trò chuyện tại tin đó, lời nhắc đến hạn lúc app đang tắt sẽ hiện ở lần đăng nhập sau
 - [x] [Gửi văn bản an toàn hơn](docs/messaging-m0.md): hiện **Chưa xác định** khi chưa rõ kết quả; kiểm tra đích trước khi gửi lại, không tự gửi lại sau timeout
 
 **Sticker và emoji**
@@ -58,6 +65,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 - [x] Thông báo desktop với tên người gửi/nhóm, ảnh sticker, tiêu đề nhắc tên, âm thanh, âm lượng và tắt tiếng theo cuộc trò chuyện
 - [x] [Trả lời từ thông báo](docs/notification-replies.md) bằng hộp soạn riêng, giữ nguyên cuộc trò chuyện và bản nháp đang mở
 - [x] Khay hệ thống với cuộc trò chuyện gần đây, huy hiệu chưa đọc, hẹn giờ tắt tiếng, thu nhỏ vào khay và tự chạy khi đăng nhập
+- [x] Số tin chưa đọc trên biểu tượng dock/thanh tác vụ (KDE Plasma, Ubuntu Dock, Dash to Dock, Plank), biểu tượng báo hiệu khi có tin nhắc tên chưa đọc
 - [x] Khôi phục sau ngủ/mất mạng, thử lại kết nối, phát hiện luồng nhận bị treo và khôi phục cuộc trò chuyện đã lưu khi khởi động
 - [x] Discord Rich Presence, giao diện, tỷ lệ phông/chữ, hiệu ứng và tiếng Việt (mặc định), Thái, Anh, Nhật
 - [x] Giữ bộ nhớ đệm, giới hạn tin nhắn mỗi cuộc trò chuyện, xóa cache theo phần, chẩn đoán và khởi động lại tiến trình giao thức
@@ -81,8 +89,7 @@ Mọi mục được đánh dấu [x] bên dưới đã có trong bản Line-GTK
 
 - [ ] Tạo nhóm, rời/xóa nhóm, xóa thành viên, đổi tên, đổi ảnh nhóm và quản lý liên kết mời
 - [ ] Note/bài đăng nhóm và quản lý album nhóm
-- [ ] Chuyển tiếp/chia sẻ tin nhắn, thao tác nhiều tin và ghim từng tin nhắn
-- [ ] Tìm toàn văn trên mọi cuộc trò chuyện (hiện chỉ tìm trong một cuộc trò chuyện và lịch sử đã lưu)
+- [ ] Chia sẻ tin nhắn sang ứng dụng khác, chuyển tiếp nhiều tin cùng lúc, thao tác nhiều tin và ghim từng tin nhắn
 - [ ] Nền/giao diện riêng cho cuộc trò chuyện, dịch tin nhắn, nhập trả lời trực tiếp trong thông báo và hiệu ứng tin nhắn
 - [ ] Keep, Keep Memo và lưu tin nhắn vào Keep
 - [ ] Menu phong phú của tài khoản chính thức, nút và trả lời nhanh

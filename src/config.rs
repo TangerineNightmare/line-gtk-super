@@ -6,6 +6,8 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::message_reminders::MessageReminder;
+
 fn default_font_family(language: &str) -> &'static str {
     match language {
         "ja" => "Noto Sans CJK JP",
@@ -129,6 +131,8 @@ pub struct AppConfig {
     pub translate_partner_language: String,
     /// Chats whose incoming messages are translated automatically, per account.
     pub auto_translate_chats: BTreeMap<String, BTreeSet<String>>,
+    /// "Remind me later" on messages, per account. Ids and times only.
+    pub message_reminders: BTreeMap<String, Vec<MessageReminder>>,
 }
 
 impl Default for AppConfig {
@@ -179,6 +183,7 @@ impl Default for AppConfig {
             translate_language: "en".into(),
             translate_partner_language: "th".into(),
             auto_translate_chats: BTreeMap::new(),
+            message_reminders: BTreeMap::new(),
         }
     }
 }
@@ -220,6 +225,70 @@ impl AppConfig {
             return Err(error);
         }
         Ok(())
+    }
+
+    pub fn message_reminders(&self, account: &str) -> &[MessageReminder] {
+        self.message_reminders
+            .get(account)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    /// Adds or moves the reminder for one message, restoring the list if the
+    /// write fails.
+    pub fn set_message_reminder(
+        &mut self,
+        data_dir: &Path,
+        account: &str,
+        reminder: MessageReminder,
+    ) -> std::io::Result<()> {
+        if account.trim().is_empty() || !reminder.valid() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "an account and a sent message are needed",
+            ));
+        }
+        let previous = self.message_reminders.clone();
+        if !crate::message_reminders::put(
+            self.message_reminders.entry(account.into()).or_default(),
+            reminder,
+        ) {
+            self.message_reminders = previous;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the reminder list is full",
+            ));
+        }
+        if let Err(error) = self.save_atomic(data_dir) {
+            self.message_reminders = previous;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Removes the reminder for one message. Returns whether there was one.
+    pub fn remove_message_reminder(
+        &mut self,
+        data_dir: &Path,
+        account: &str,
+        chat_mid: &str,
+        message_id: &str,
+    ) -> std::io::Result<bool> {
+        let previous = self.message_reminders.clone();
+        let Some(reminders) = self.message_reminders.get_mut(account) else {
+            return Ok(false);
+        };
+        if !crate::message_reminders::remove(reminders, chat_mid, message_id) {
+            return Ok(false);
+        }
+        if reminders.is_empty() {
+            self.message_reminders.remove(account);
+        }
+        if let Err(error) = self.save_atomic(data_dir) {
+            self.message_reminders = previous;
+            return Err(error);
+        }
+        Ok(true)
     }
 
     pub fn is_chat_pinned(&self, account: &str, mid: &str) -> bool {
@@ -524,6 +593,10 @@ impl AppConfig {
             chats.retain(|mid| !mid.trim().is_empty());
             !account.trim().is_empty() && !chats.is_empty()
         });
+        self.message_reminders.retain(|account, reminders| {
+            crate::message_reminders::tidy(reminders);
+            !account.trim().is_empty() && !reminders.is_empty()
+        });
     }
 
     /// Discord Application ID from settings, env, or the built-in default.
@@ -795,6 +868,74 @@ mod tests {
         assert!(cfg.pause_read_receipts);
         assert!(AppConfig::load(&dir).pause_read_receipts);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn message_reminders_persist_per_account_and_failed_saves_roll_back() {
+        use crate::message_reminders::MessageReminder;
+        let dir = std::env::temp_dir().join(format!("line-gtk-reminders-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let reminder = |id: &str, due_at: i64| MessageReminder {
+            chat_mid: "u-friend".into(),
+            message_id: id.into(),
+            created_time: 1_700_000_000_000,
+            due_at,
+        };
+        let mut cfg: AppConfig = serde_json::from_str("{}").unwrap();
+        assert!(cfg.message_reminders("u-self").is_empty());
+        cfg.set_message_reminder(&dir, "u-self", reminder("100", 2_000))
+            .unwrap();
+        cfg.set_message_reminder(&dir, "u-self", reminder("100", 3_000))
+            .unwrap();
+        assert!(
+            cfg.set_message_reminder(&dir, "u-self", reminder("local-1", 3_000))
+                .is_err()
+        );
+        assert!(
+            cfg.set_message_reminder(&dir, "", reminder("100", 3_000))
+                .is_err()
+        );
+        let mut loaded = AppConfig::load(&dir);
+        assert_eq!(
+            loaded.message_reminders("u-self"),
+            &[reminder("100", 3_000)]
+        );
+        assert!(loaded.message_reminders("u-other").is_empty());
+        // Only ids and times are written, never message text.
+        let raw = fs::read_to_string(AppConfig::path(&dir)).unwrap();
+        assert!(raw.contains("\"message_reminders\""));
+        assert!(!raw.contains("\"text\""));
+
+        fs::create_dir(dir.join(".settings.json.tmp")).unwrap();
+        assert!(
+            loaded
+                .set_message_reminder(&dir, "u-self", reminder("200", 4_000))
+                .is_err()
+        );
+        assert_eq!(loaded.message_reminders("u-self").len(), 1);
+        assert!(
+            loaded
+                .remove_message_reminder(&dir, "u-self", "u-friend", "100")
+                .is_err()
+        );
+        assert_eq!(loaded.message_reminders("u-self").len(), 1);
+        fs::remove_dir(dir.join(".settings.json.tmp")).unwrap();
+        assert!(
+            !loaded
+                .remove_message_reminder(&dir, "u-self", "u-friend", "999")
+                .unwrap()
+        );
+        assert!(
+            loaded
+                .remove_message_reminder(&dir, "u-self", "u-friend", "100")
+                .unwrap()
+        );
+        assert!(
+            !AppConfig::load(&dir)
+                .message_reminders
+                .contains_key("u-self")
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

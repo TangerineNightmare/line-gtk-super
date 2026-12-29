@@ -6,6 +6,7 @@ import {
   recreateGroupKey,
 } from "./group_key_recovery.ts";
 import { createHash } from "node:crypto";
+import { isE2EEUnsupported } from "./message_send.ts";
 
 type Json = Record<string, unknown>;
 
@@ -18,6 +19,53 @@ export function videoContainer(bytes: Uint8Array): "mp4" | "webm" | null {
     bytes[3] === 0xa3
   ) return "webm";
   return null;
+}
+
+const utf8 = new TextEncoder();
+
+/**
+ * The file name LINE shows the recipient. The UI sends a copy from its own
+ * cache, whose name is made for the cache, so it passes the name the person
+ * picked; that name wins over the copy's.
+ */
+export function outgoingFileName(
+  filePath: string,
+  requested?: string | null,
+): string {
+  const picked = (requested ?? "").split(/[\\/]/).pop() ?? "";
+  const clean = picked.replace(UNSAFE_NAME_CHARS, "").trim().normalize("NFC");
+  if (!clean || clean === "." || clean === "..") return cacheFallback(filePath);
+  return fitFileName(clean, 200);
+}
+
+// C0/C1 controls, and the bidi and format marks that can make a name read
+// differently from what it is ("invoice\u202Efdp.exe" shows as "invoiceexe.pdf").
+const UNSAFE_NAME_CHARS =
+  // deno-lint-ignore no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+/**
+ * Name for a send with no usable picked name. The cache copy is named
+ * out-<time>-<stem>.<ext>; the time part is the cache's, not the person's.
+ */
+function cacheFallback(filePath: string): string {
+  const base = filePath.split("/").pop() ?? "";
+  const name = base.replace(/^out-\d+-/, "").replace(UNSAFE_NAME_CHARS, "");
+  const dot = name.lastIndexOf(".");
+  if (dot === 0 || !name) return "file" + name;
+  return name;
+}
+
+/** Shortens a name to `maxBytes` of UTF-8, keeping a short extension. */
+function fitFileName(name: string, maxBytes: number): string {
+  if (utf8.encode(name).length <= maxBytes) return name;
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
+  const stem = [...name.slice(0, name.length - ext.length)];
+  while (stem.length && utf8.encode(stem.join("") + ext).length > maxBytes) {
+    stem.pop();
+  }
+  return (stem.join("") || "file") + ext;
 }
 
 async function cachedVideo(path: string): Promise<boolean> {
@@ -302,6 +350,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     messageId: string,
     filePath: string,
     oType: MediaOType,
+    fileName: string,
   ): Promise<
     {
       imagePath: string | null;
@@ -338,8 +387,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
         return { imagePath: thumb, audioPath: null, filePath: vdest };
       }
       // Generic file: keep a copy for re-open.
-      const name = filePath.split("/").pop() || "file.bin";
-      const dest = join(mediaDir, cacheFileName(messageId, name));
+      const dest = join(mediaDir, cacheFileName(messageId, fileName));
       await Deno.writeFile(dest, data);
       return { imagePath: null, audioPath: null, filePath: dest };
     } catch (e) {
@@ -424,6 +472,14 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     const edata = new Blob([encryptedData as any]);
     const tempId = "reqid-" + crypto.randomUUID();
     const mediaName = opts.filename || `line.${ext}`;
+    // Seal the envelope before uploading. A peer without Letter Sealing fails
+    // here with "Not support E2EE", before any bytes leave, and the caller
+    // sends plain instead.
+    const firstChunks = await e2ee.encryptE2EEMessage(
+      opts.to,
+      { keyMaterial, fileName: mediaName },
+      contentTypeNum,
+    );
     report(0.35, "Uploading…");
     const { objId } = await obs.uploadObjectForService({
       data: edata,
@@ -497,9 +553,8 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     ) {
       meta.DURATION = String(Math.max(1, Math.round(opts.durationMs)));
     }
-    if (oType === "file") {
-      meta.FILE_NAME = opts.filename;
-    }
+    // The file name travels inside the sealed envelope only, as the LINE apps
+    // send it; a plain FILE_NAME would show it to LINE's servers.
     if (oType === "image" || oType === "gif") {
       meta.MEDIA_CONTENT_INFO = JSON.stringify({
         category: "original",
@@ -513,11 +568,13 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       report(0.78, "Sending…");
       // Fetch the current group key on each encryption. If membership changed
       // during the send, recreate the key and rebuild only the envelope.
-      const chunks = await e2ee.encryptE2EEMessage(
-        opts.to,
-        { keyMaterial, fileName: mediaName },
-        contentTypeNum,
-      );
+      const chunks = attempt === 0
+        ? firstChunks
+        : await e2ee.encryptE2EEMessage(
+          opts.to,
+          { keyMaterial, fileName: mediaName },
+          contentTypeNum,
+        );
       report(0.92, "Finishing…");
       try {
         return await client.base.talk.sendMessage({
@@ -545,6 +602,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
     filePath: string,
     oTypeRaw?: string,
     durationMs?: number,
+    fileName?: string,
   ) {
     const client = runtime.getClient();
     if (!client) {
@@ -582,7 +640,7 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
         reportDone(0, "");
         return;
       }
-      const name = filePath.split("/").pop() || "file.bin";
+      const name = outgoingFileName(filePath, fileName);
       const oType = normalizeMediaOType(oTypeRaw ?? "auto", name);
       if (oType === "audio" && data.length < 1024) {
         fail(id, "audio_file_too_small");
@@ -615,19 +673,29 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       let sent:
         | { id?: unknown; createdTime?: unknown; contentType?: unknown }
         | null = null;
-      if (supportsE2EEMedia(chatMid)) {
+      let plain = !supportsE2EEMedia(chatMid);
+      if (!plain) {
         // A timeout may arrive after LINE accepted the message. Starting a
         // second upload here can send a duplicate, so propagate uncertain errors.
-        sent = await sendE2EEMedia({
-          to: chatMid,
-          oType,
-          data: blob,
-          filename: name,
-          durationMs: dur,
-          preview,
-          onProgress: report,
-        });
-      } else {
+        try {
+          sent = await sendE2EEMedia({
+            to: chatMid,
+            oType,
+            data: blob,
+            filename: name,
+            durationMs: dur,
+            preview,
+            onProgress: report,
+          });
+        } catch (error) {
+          // Raised before the upload, so nothing has been sent yet. Official
+          // Accounts and users without Letter Sealing take plain media;
+          // groups never do.
+          if (!isE2EEUnsupported(error, chatMid)) throw error;
+          plain = true;
+        }
+      }
+      if (plain) {
         try {
           report(0.4, "Uploading…");
           const up = await client.base.obs.uploadObjTalk(
@@ -683,7 +751,12 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
       const ct = mediaContentType(oType);
       const messageId = String(sent?.id ?? Date.now());
       report(0.96, "Caching…");
-      const cached = await cacheOutgoingMedia(messageId, filePath, oType);
+      const cached = await cacheOutgoingMedia(
+        messageId,
+        filePath,
+        oType,
+        name,
+      );
       const message = {
         ...sentMessagePayload(sent, chatMid, mediaPreviewText(oType, name)),
         id: messageId,

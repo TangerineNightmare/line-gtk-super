@@ -127,6 +127,10 @@ pub(super) fn can_reply(state: &AppState, token: Option<&str>) -> bool {
 }
 
 pub(super) fn retire(state: &AppState, token: &str) {
+    if message_reminders::is_token(token) {
+        message_reminders::retire(token);
+        return;
+    }
     let mut replies = state.notification_replies.borrow_mut();
     replies.contexts.remove(token);
     let ids: Vec<_> = replies
@@ -178,6 +182,10 @@ fn expired(state: &AppState) {
 }
 
 pub(super) fn open_chat(state: &AppState, token: &str) {
+    if message_reminders::is_token(token) {
+        message_reminders::open(state, token);
+        return;
+    }
     if let Some(context) = context(state, token) {
         present_and_open_chat(state, &context.chat_mid);
         retire(state, token);

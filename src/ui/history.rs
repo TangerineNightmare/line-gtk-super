@@ -311,10 +311,11 @@ pub(super) fn shared_context_response(
         shared_context_failed(state);
         return;
     };
-    let messages: Vec<_> = messages
+    let mut messages: Vec<_> = messages
         .iter()
         .map(|message| unsend::masked(state, message))
         .collect();
+    image_groups::drop_unsent_members(&mut messages);
     if !messages
         .iter()
         .any(|message| message.id == message_id && message.content_type != "UNSENT")
@@ -530,7 +531,9 @@ fn advance_navigation(state: &AppState) -> bool {
         return true;
     }
     *state.stick_bottom.borrow_mut() = false;
-    if state.message_list.scroll_to_message(&target) {
+    // A photo in a grid is shown by the row of the grid.
+    let shown = image_groups::owner_of(state, &target).unwrap_or_else(|| target.clone());
+    if state.message_list.scroll_to_message(&shown) {
         if settling_until.is_none() {
             if let Some(nav) = state.history.borrow_mut().navigation.as_mut() {
                 nav.settling_until = Some(Instant::now() + Duration::from_millis(600));
@@ -1089,6 +1092,7 @@ fn unseen(state: &AppState, messages: Vec<MessageInfo>) -> Vec<MessageInfo> {
             .filter(|m| m.id.is_empty() || !seen.contains(&m.id))
             .collect()
     };
+    image_groups::drop_unsent_members(&mut fresh);
     fresh.sort_by_key(|m| m.created_time);
     fresh
 }
@@ -1119,11 +1123,15 @@ fn apply_older(state: &AppState, messages: Vec<MessageInfo>, has_more: bool) {
     let previous_day = state.last_msg_day.borrow().clone();
     let previous_incoming = state.last_incoming_id.borrow().clone();
     *state.last_msg_day.borrow_mut() = None;
+    // Older photos never join the grid at the bottom of the list.
+    let tail = image_groups::tail(state);
+    image_groups::end_tail(state);
     state.message_list.begin_prepend();
     for message in &fresh {
         append_message(state, message, false);
     }
     state.message_list.end_prepend();
+    image_groups::restore_tail(state, tail);
     *state.last_msg_day.borrow_mut() = previous_day;
     *state.last_incoming_id.borrow_mut() = previous_incoming;
 
@@ -1199,7 +1207,14 @@ fn ensure_top_separator(state: &AppState) {
 
 /// Release everything the dropped rows were holding on to.
 pub(super) fn cleanup(state: &AppState, trimmed: &Trimmed) {
-    for id in &trimmed.ids {
+    // Photos drawn in a dropped grid go with it.
+    let mut ids = trimmed.ids.clone();
+    for id in image_groups::forget_rows(state, &trimmed.widgets) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    for id in &ids {
         state.reply_messages.borrow_mut().remove(id);
         state.message_rows.borrow_mut().remove(id);
         reactions::forget(state, id);
@@ -1214,7 +1229,7 @@ pub(super) fn cleanup(state: &AppState, trimmed: &Trimmed) {
     state
         .media_queue
         .borrow_mut()
-        .retain(|(id, _)| !trimmed.ids.contains(id));
+        .retain(|(id, _)| !ids.contains(id));
     let inside = |widget: &gtk::Widget| trimmed.widgets.iter().any(|row| widget.is_ancestor(row));
     for labels in state.sender_labels.borrow_mut().values_mut() {
         labels.retain(|label| !inside(label.upcast_ref()));
@@ -1282,7 +1297,7 @@ fn settle_after_model_change(state: &AppState) {
 
 #[cfg(test)]
 #[path = "history_test.rs"]
-mod integration_tests;
+pub(super) mod integration_tests;
 
 #[cfg(test)]
 #[path = "history_scroll_test.rs"]

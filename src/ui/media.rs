@@ -166,7 +166,11 @@ pub(super) fn request_media_download(state: &AppState, msg: &MessageInfo, action
         return;
     }
     // Copying must use the full-size image, never the chat thumbnail.
-    let for_viewer = matches!(action, "copy_image" | "save_as_dialog" | "show_folder");
+    // Forwarding also needs the original attachment.
+    let for_viewer = matches!(
+        action,
+        "copy_image" | "save_as_dialog" | "show_folder" | "forward"
+    );
     if let Some(path) = local_media_path(&msg, for_viewer) {
         finish_media_action(
             state,
@@ -260,6 +264,7 @@ pub(super) fn finish_media_action(
     match action {
         "show_folder" => show_in_folder(path),
         "copy_image" => copy_image_to_clipboard(state, path),
+        "forward" => super::message_forward::media_ready(state, path, suggest_name, content_type),
         "save_dialog" => save_media_as(state, path, suggest_name, content_type),
         // Always asks where to save, even when downloads go to a fixed folder.
         "save_as_dialog" => save_media_as_for(
@@ -1409,12 +1414,11 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
     let path_str = cached.to_string_lossy().to_string();
     let file_name = path
         .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("image.png")
-        .to_string();
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".to_string());
     match state
         .sidecar
-        .send_media(&chat_mid, &path_str, "image", None)
+        .send_media(&chat_mid, &path_str, "image", None, Some(&file_name))
     {
         Ok(id) => {
             begin_optimistic_send(
@@ -1440,6 +1444,9 @@ pub(super) fn send_local_image_file(state: &AppState, path: &std::path::Path) ->
                     file_path: Some(path_str),
                     duration_ms: None,
                     flex: None,
+                    sticker_id: None,
+                    sticker_package_id: None,
+                    image_group: None,
                     call_history: None,
                     decryption_failed: false,
                     reply_to: None,
@@ -1882,6 +1889,14 @@ pub(super) fn mark_media_failed(state: &AppState, message_id: &str) {
         .css_classes(["dim-label", "line-media-failed"])
         .build();
     bubble.append(&label);
+    // A photo in a grid keeps saying so when the grid is drawn again, and a
+    // click tries again through the viewer.
+    if bubble.has_css_class("line-image-tile-slot") {
+        image_groups::mark_failed(state, message_id);
+        if let Some(msg) = msg.as_ref() {
+            wire_media_open_click_widget(state, label.upcast_ref(), msg);
+        }
+    }
 }
 
 pub(super) fn make_media_picture_placeholder(sticker: bool) -> gtk::Picture {
@@ -2269,7 +2284,9 @@ pub(super) fn pump_media_queue(state: &AppState) {
                 }
                 child = next_w;
             }
+            image_groups::mark_ready(&state2, &message_id2);
             let pic = make_media_picture_placeholder(is_sticker);
+            image_groups::fit_picture(&bubble2, &pic);
             apply_frames_to_picture(&pic, frames, animate);
             let msg = state2.media_msgs.borrow().get(&message_id2).cloned();
             let is_video = msg

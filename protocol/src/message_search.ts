@@ -13,23 +13,29 @@ export function searchable(message: Json): boolean {
     !message.chatEvent;
 }
 
+/** The normalized needle that `matchesQuery` compares against. */
+export function searchNeedle(query: string): string {
+  return folded(query.trim());
+}
+
+/** Whether a searchable message's text or file name contains the needle. */
+export function matchesQuery(message: Json, needle: string): boolean {
+  return !!needle && searchable(message) &&
+    [message.text, message.fileName].some((value) =>
+      typeof value === "string" && folded(value).includes(needle)
+    );
+}
+
 /** Stable newest-first ordering, including IDs beyond JavaScript's safe integers. */
 export function searchMessages(messages: Json[], query: string, offset = 0) {
-  const needle = folded(query.trim());
-  const matches = needle
-    ? messages.filter((message) =>
-      searchable(message) &&
-      [message.text, message.fileName].some((value) =>
-        typeof value === "string" && folded(value).includes(needle)
-      )
-    ).sort((a, b) => {
-      const time = (Number(b.createdTime) || 0) -
-        (Number(a.createdTime) || 0);
-      if (time) return time;
-      const aa = BigInt(String(a.id)), bb = BigInt(String(b.id));
-      return aa < bb ? 1 : aa > bb ? -1 : 0;
-    })
-    : [];
+  const needle = searchNeedle(query);
+  const matches = messages.filter((message) => matchesQuery(message, needle));
+  matches.sort((a, b) => {
+    const time = (Number(b.createdTime) || 0) - (Number(a.createdTime) || 0);
+    if (time) return time;
+    const aa = BigInt(String(a.id)), bb = BigInt(String(b.id));
+    return aa < bb ? 1 : aa > bb ? -1 : 0;
+  });
   const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
   return {
     messages: matches.slice(start, start + 50),
