@@ -68,3 +68,43 @@ export function picturePathOf(
   }
   return null;
 }
+
+export type ContactEntry = {
+  name: string;
+  picturePath: string | null;
+  kind: string;
+  muted: boolean;
+};
+
+/**
+ * A contact as just read from LINE, over what was known of it. A cleared
+ * rename falls back to their own name, never to the old rename, and
+ * `pictureChanged` says the cached profile picture is out of date.
+ */
+export function refreshedContact(
+  mid: string,
+  contact: Record<string, unknown> | null | undefined,
+  previous: ContactEntry | undefined,
+): { entry: ContactEntry; pictureChanged: boolean } {
+  const named = typeof contact?.displayName === "string" ||
+    typeof contact?.displayNameOverridden === "string";
+  const picture = typeof contact?.picturePath === "string" &&
+      contact.picturePath.trim()
+    ? contact.picturePath.trim()
+    : null;
+  const picturePath = picture ?? previous?.picturePath ?? null;
+  return {
+    entry: {
+      // Only a reply without names keeps the name known before.
+      name: contactDisplayName(
+        contact as Parameters<typeof contactDisplayName>[0],
+        named ? mid : previous?.name || mid,
+      ),
+      picturePath,
+      kind: contactKind(contact, previous?.kind),
+      muted: !!contact?.notificationDisabled,
+    },
+    pictureChanged: !!previous && !!picture &&
+      picture !== (previous.picturePath ?? null),
+  };
+}

@@ -28,6 +28,7 @@ import {
   contactKind,
   picturePathOf,
   profileUrl,
+  refreshedContact,
 } from "./contacts.ts";
 import { locationPayload } from "./locations.ts";
 import { coerceI64, conversationMid, normalizeRaw } from "./messages.ts";
@@ -2274,18 +2275,21 @@ async function upsertChatFromMessage(message: Json) {
   }
 }
 
-/** Re-reads one user contact, so a new name or rename replaces the cached one. */
-async function refreshContact(mid: string): Promise<void> {
-  if (!client || !mid.startsWith("u")) return;
+/**
+ * Re-reads one user contact, so a new name or rename replaces the cached one.
+ * Returns whether their profile picture changed.
+ */
+async function refreshContact(mid: string): Promise<boolean> {
+  if (!client || !mid.startsWith("u")) return false;
   const c = await client.base.talk.getContact({ mid });
-  const previous = contactIndex.get(mid);
-  contactIndex.set(mid, {
-    name: contactDisplayName(c, previous?.name || mid),
-    picturePath: c.picturePath ?? previous?.picturePath ?? null,
-    kind: contactKind(c, previous?.kind),
-    muted: !!(c as { notificationDisabled?: boolean }).notificationDisabled,
-  });
+  const { entry, pictureChanged } = refreshedContact(
+    mid,
+    c as unknown as Record<string, unknown>,
+    contactIndex.get(mid),
+  );
+  contactIndex.set(mid, entry);
   await saveDiskContacts();
+  return pictureChanged;
 }
 
 async function upsertChatFromContact(
@@ -2293,9 +2297,10 @@ async function upsertChatFromContact(
   options: { existingOnly?: boolean; refresh?: boolean } = {},
 ) {
   if (!mid || (!mid.startsWith("u") && !mid.startsWith("c"))) return;
+  let pictureChanged = false;
   if (options.refresh && contactIndex.has(mid)) {
     try {
-      await refreshContact(mid);
+      pictureChanged = await refreshContact(mid);
     } catch (error) {
       console.error("[contact-refresh]", mid, error);
     }
@@ -2327,7 +2332,24 @@ async function upsertChatFromContact(
     console.error("[chat-contact-cache]", mid, error);
   }
   emitEvent("chat_upsert", { chat: row, created });
-  if (row.picturePath && !row.avatarPath) hydrateAvatars([row]);
+  if (pictureChanged && row.picturePath) {
+    // The picture saved for them is the old one: fetch the new one over it.
+    void refreshAvatar(row);
+  } else if (row.picturePath && !row.avatarPath) hydrateAvatars([row]);
+}
+
+async function refreshAvatar(row: ChatRow) {
+  const path = await avatarPathFor(row.mid, row.picturePath, { fresh: true });
+  if (!path) return;
+  row.avatarPath = path;
+  const cached = chatCache?.chats.find((x) => x.mid === row.mid);
+  if (cached) cached.avatarPath = path;
+  emitEvent("avatar_ready", { mid: row.mid, avatarPath: path });
+  try {
+    await saveChatCache();
+  } catch (error) {
+    console.error("[chat-avatar-cache]", error);
+  }
 }
 
 /**

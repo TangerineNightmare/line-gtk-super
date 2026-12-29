@@ -122,13 +122,17 @@ export function createMediaCache(runtime: MediaCacheRuntime) {
     }
   }
 
+  /** `fresh` replaces a saved picture that is known to be out of date. */
   async function avatarPathFor(
     mid: string,
     picturePath?: string | null,
+    options: { fresh?: boolean } = {},
   ): Promise<string | null> {
     const dest = join(avatarDir, `${mid}.jpg`);
-    const hit = await existingImage(dest);
-    if (hit) return hit;
+    if (!options.fresh) {
+      const hit = await existingImage(dest);
+      if (hit) return hit;
+    }
     const url = profileUrl(picturePath);
     if (!url) return null;
     return await cacheUrl(url, dest);
