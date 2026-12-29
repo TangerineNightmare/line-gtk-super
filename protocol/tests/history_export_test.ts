@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { exportMessages } from "../src/history_export.ts";
+import { exportMessages, exportSenderNames } from "../src/history_export.ts";
 
 const message = (id: string, createdTime: number, extra = {}) => ({
   id,
@@ -61,4 +61,36 @@ Deno.test("export writes group events in the history view's shape", () => {
   assertEquals(exported.contentType, "CHAT_EVENT");
   assertEquals(exported.chatEvent, event);
   assertEquals(exported.text, "");
+});
+
+Deno.test("export keeps saved live group events in time order", () => {
+  const event = { kind: "left", actorMid: "u3", targetMids: [] };
+  const exported = exportMessages([
+    message("20", 2),
+    message("event:abc", 2, { contentType: "CHAT_EVENT", chatEvent: event }),
+    message("10", 1),
+    message("event:", 0, { contentType: "CHAT_EVENT", chatEvent: event }),
+  ]);
+  assertEquals(exported.map((m) => m.id), ["event:", "10", "20", "event:abc"]);
+});
+
+Deno.test("export names come only from what is known locally", () => {
+  const asked: string[] = [];
+  const names = exportSenderNames(
+    [
+      message("1", 1, { from: "u1" }),
+      message("2", 2, { from: "u2" }),
+      message("3", 3, {
+        from: "",
+        chatEvent: { kind: "joined", actorMid: "u4", targetMids: ["u5", 7] },
+      }),
+      message("4", 4, { from: "u1" }),
+    ],
+    (mid) => {
+      asked.push(mid);
+      return { u1: "An", u2: "u2", u5: " Bình " }[mid];
+    },
+  );
+  assertEquals(names, { u1: "An", u5: "Bình" });
+  assertEquals(asked, ["u1", "u2", "u4", "u5"]);
 });

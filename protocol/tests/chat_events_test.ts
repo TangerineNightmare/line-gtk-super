@@ -252,6 +252,13 @@ Deno.test("重複受信は1件にし、保存・再起動・本文との時刻�
       text: "前",
     }, { id: "2", createdTime: invitation.createdTime + 1000, text: "後" }]);
     assertEquals(merged.map((m) => m.id), ["1", "event:9007199254740993", "2"]);
+    const asked = f.profiles.length;
+    const offline = await restored.merge("c-group", [{
+      id: "1",
+      createdTime: invitation.createdTime - 1000,
+    }], { observe: false });
+    assertEquals(offline.map((m) => m.id), ["1", "event:9007199254740993"]);
+    assertEquals(f.profiles.length, asked);
     const cropped = await restored.merge("c-group", [{
       id: "3",
       createdTime: invitation.createdTime + 1000,

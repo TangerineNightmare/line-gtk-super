@@ -8,7 +8,7 @@ import {
   GLOBAL_CACHE_IDLE_MS,
   globalSearchChats,
 } from "./global_search.ts";
-import { exportMessages } from "./history_export.ts";
+import { exportMessages, exportSenderNames } from "./history_export.ts";
 import { lineMentions } from "./mentions.ts";
 /**
  * LINE protocol sidecar for line-gtk.
@@ -2700,29 +2700,40 @@ async function handle(req: Json) {
         }
         const owner = sharedSession();
         if (!owner) throw new Error("not_logged_in");
-        // Only what this machine saved: nothing is fetched from LINE here.
+        // Only what this machine saved: nothing is fetched from LINE here,
+        // not even the names of senders this machine has never seen.
+        const saved = await loadSearchHistory({
+          session: sharedSession,
+          disk: async () => {
+            const raw = await readMessageFile(msgDiskDir, chatMid, cacheKey);
+            return {
+              accountMid: raw.accountMid,
+              messages: Array.isArray(raw.messages)
+                ? restoreCachedMessages(raw.messages as Json[])
+                : [],
+            };
+          },
+          memory: () => msgCache.get(chatMid)?.messages ?? [],
+          mask: (history) => unsends.mask(chatMid, history),
+        });
+        // Group events seen live are kept apart from the history, as in the
+        // chat view.
         const messages = exportMessages(
-          await loadSearchHistory({
-            session: sharedSession,
-            disk: async () => {
-              const raw = await readMessageFile(msgDiskDir, chatMid, cacheKey);
-              return {
-                accountMid: raw.accountMid,
-                messages: Array.isArray(raw.messages)
-                  ? restoreCachedMessages(raw.messages as Json[])
-                  : [],
-              };
-            },
-            memory: () => msgCache.get(chatMid)?.messages ?? [],
-            mask: (history) => unsends.mask(chatMid, history),
+          await chatEvents.merge(chatMid, saved.map(normalizeChatEvent), {
+            observe: false,
           }),
         );
         if (sharedSession()?.owner !== owner.owner) {
           throw new Error("message_search_cancelled");
         }
-        // Names of group members who wrote long ago arrive as sender_profile.
-        messageSenders.observe(messages);
-        ok(id, { chatMid, messages });
+        ok(id, {
+          chatMid,
+          messages,
+          names: exportSenderNames(
+            messages,
+            (mid) => contactIndex.get(mid)?.name,
+          ),
+        });
         break;
       }
       case "load_cached_messages": {

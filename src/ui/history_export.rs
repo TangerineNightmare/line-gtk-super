@@ -3,8 +3,11 @@
 //! (a line per day, then `time<TAB>sender<TAB>text` for each message), or to a
 //! CSV file for spreadsheets. Media is written as a placeholder such as
 //! `[Photo]` (in CSV, as its type); nothing is downloaded and
-//! nothing is fetched from LINE, so older messages that were never saved here
-//! are not in the file. The dialog says so before anything is written.
+//! nothing is fetched from LINE, not even sender names, so older messages that
+//! were never saved here are not in the file and a sender this machine never
+//! learned a name for is written by the end of their ID. The dialog says so
+//! before anything is written. The file is built and written off the UI
+//! thread, readable only by the user.
 
 use super::*;
 
@@ -89,6 +92,41 @@ fn open(state: &AppState) {
 }
 
 pub(super) fn response(state: &AppState, ui: &Rc<ExportUi>, ok: bool, result: &serde_json::Value) {
+    if ui.dialog.upgrade().is_none() {
+        return;
+    }
+    if !(ok && result["chatMid"].as_str() == Some(ui.chat_mid.as_str())) {
+        if let Some(dialog) = ui.dialog.upgrade() {
+            dialog.set_body(&crate::i18n::t("history_export_failed"));
+        }
+        return;
+    }
+    // Names the sidecar already knew locally; names learned since win.
+    if let Some(names) = result["names"].as_object() {
+        let mut known = state.sender_names.borrow_mut();
+        for (mid, name) in names {
+            if let Some(name) = name.as_str().filter(|name| !name.trim().is_empty()) {
+                known
+                    .entry(mid.clone())
+                    .or_insert_with(|| name.trim().to_string());
+            }
+        }
+    }
+    // A long history takes a while to decode: do it off the UI thread.
+    let raw = result["messages"].clone();
+    let s = state.clone();
+    let ui = ui.clone();
+    glib::spawn_future_local(async move {
+        let messages =
+            gio::spawn_blocking(move || serde_json::from_value::<Vec<MessageInfo>>(raw).ok())
+                .await
+                .ok()
+                .flatten();
+        loaded(&s, &ui, messages);
+    });
+}
+
+fn loaded(state: &AppState, ui: &Rc<ExportUi>, messages: Option<Vec<MessageInfo>>) {
     let Some(dialog) = ui.dialog.upgrade() else {
         return;
     };
@@ -96,9 +134,6 @@ pub(super) fn response(state: &AppState, ui: &Rc<ExportUi>, ok: bool, result: &s
         dialog.close();
         return;
     }
-    let messages = (ok && result["chatMid"].as_str() == Some(ui.chat_mid.as_str()))
-        .then(|| serde_json::from_value::<Vec<MessageInfo>>(result["messages"].clone()).ok())
-        .flatten();
     let Some(messages) = messages else {
         dialog.set_body(&crate::i18n::t("history_export_failed"));
         return;
@@ -169,12 +204,14 @@ fn choose_file(state: &AppState, ui: &Rc<ExportUi>, format: Format) {
             if s.self_mid.borrow().as_deref() != Some(ui.account.as_str()) {
                 return;
             }
-            let text = render(&s, &ui, format);
-            let count = ui.messages.borrow().len();
+            // Names and labels come from the UI state; the file itself is
+            // put together and written off the UI thread.
+            let job = prepare(&s, &ui, format);
+            let count = job.lines.len();
             let s = s.clone();
             glib::spawn_future_local(async move {
                 let path = dest.display().to_string();
-                match gio::spawn_blocking(move || write_file(&dest, &text)).await {
+                match gio::spawn_blocking(move || write_file(&dest, &job.render())).await {
                     Ok(Ok(())) => toast(
                         &s,
                         &crate::i18n::tf(
@@ -190,8 +227,10 @@ fn choose_file(state: &AppState, ui: &Rc<ExportUi>, format: Format) {
 }
 
 /// Replace the file in one step, so a failed write never leaves half a file.
+/// The file is readable only by the user: it holds private conversations.
 fn write_file(dest: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     let dir = dest
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
@@ -205,6 +244,7 @@ fn write_file(dest: &std::path::Path, text: &str) -> std::io::Result<()> {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(&temp)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
@@ -332,15 +372,33 @@ pub(super) struct Line {
     pub part: Part,
 }
 
-fn render(state: &AppState, ui: &ExportUi, format: Format) -> String {
+/// Everything a file needs, gathered on the UI thread.
+struct Job {
+    format: Format,
+    header: Vec<String>,
+    date_format: String,
+    lines: Vec<Line>,
+}
+
+impl Job {
+    fn render(&self) -> String {
+        match self.format {
+            Format::Csv => format_csv(&self.header, &self.lines),
+            Format::Text => format_history(&self.header, &self.lines, &self.date_format),
+        }
+    }
+}
+
+fn prepare(state: &AppState, ui: &ExportUi, format: Format) -> Job {
     let unsent = state.unsent_ids.borrow();
+    let mut senders: HashMap<String, String> = HashMap::new();
     let lines: Vec<Line> = ui
         .messages
         .borrow()
         .iter()
         .map(|message| {
             let gone = unsent.contains(&(ui.account.clone(), message.id.clone()));
-            let (sender, part) = describe(state, message, gone);
+            let (sender, part) = describe(state, message, gone, &mut senders);
             Line {
                 at: local_message_time(message.created_time).map(|time| time.naive_local()),
                 clock: messages::format_msg_time(message.created_time),
@@ -349,6 +407,7 @@ fn render(state: &AppState, ui: &ExportUi, format: Format) -> String {
             }
         })
         .collect();
+    let date_format = crate::i18n::t("date_format");
     if format == Format::Csv {
         let header = [
             "history_export_csv_date",
@@ -357,8 +416,14 @@ fn render(state: &AppState, ui: &ExportUi, format: Format) -> String {
             "history_export_csv_type",
             "history_export_csv_content",
         ]
-        .map(crate::i18n::t);
-        return format_csv(&header, &lines);
+        .map(crate::i18n::t)
+        .to_vec();
+        return Job {
+            format,
+            header,
+            date_format,
+            lines,
+        };
     }
     let now = chrono::Local::now();
     let saved = format!(
@@ -366,16 +431,26 @@ fn render(state: &AppState, ui: &ExportUi, format: Format) -> String {
         day_label(now.date_naive()),
         now.format(&crate::i18n::t("time_format"))
     );
-    let header = [
+    let header = vec![
         crate::i18n::tf("history_export_heading", &[("chat", &ui.chat_name)]),
         crate::i18n::tf("history_export_saved_at", &[("time", &saved)]),
         crate::i18n::tf("history_export_note", &[("n", &lines.len().to_string())]),
     ];
-    format_history(&header, &lines, &crate::i18n::t("date_format"))
+    Job {
+        format,
+        header,
+        date_format,
+        lines,
+    }
 }
 
 /// The sender column and the contents of one message.
-fn describe(state: &AppState, message: &MessageInfo, unsent: bool) -> (String, Part) {
+fn describe(
+    state: &AppState,
+    message: &MessageInfo,
+    unsent: bool,
+    senders: &mut HashMap<String, String>,
+) -> (String, Part) {
     if let Some(event) = &message.chat_event {
         let part = Part {
             kind: crate::i18n::t("history_export_event"),
@@ -392,7 +467,10 @@ fn describe(state: &AppState, message: &MessageInfo, unsent: bool) -> (String, P
             me
         }
     } else {
-        message_senders::name(state, &message.from)
+        senders
+            .entry(message.from.clone())
+            .or_insert_with(|| message_senders::name(state, &message.from))
+            .clone()
     };
     let call = call_history::history_preview(message);
     (sender, message_part(message, unsent, call))
@@ -470,7 +548,9 @@ pub(super) fn message_part(message: &MessageInfo, unsent: bool, call: Option<Str
 
 /// LINE's export layout: a header, then each day under its date, one message
 /// per line. A message that spans lines is quoted, with `"` doubled, as LINE
-/// does, so every message still starts on its own line.
+/// does, so every message still starts on its own line. A one-line message
+/// that itself starts with `"` is quoted the same way, so it cannot be read as
+/// the start of a quoted one.
 pub(super) fn format_history(header: &[String], lines: &[Line], date_format: &str) -> String {
     let mut out = String::new();
     for line in header {
@@ -490,7 +570,7 @@ pub(super) fn format_history(header: &[String], lines: &[Line], date_format: &st
         }
         let one_line = |text: &str| text.replace(['\t', '\n', '\r'], " ");
         let text = line.part.text();
-        let text = if text.contains('\n') {
+        let text = if text.contains('\n') || text.starts_with('"') {
             format!("\"{}\"", text.replace('\t', " ").replace('"', "\"\""))
         } else {
             one_line(&text)
@@ -600,6 +680,27 @@ mod tests {
             "Chat\nSaved\n\n21/12/2026\n09:15\tAn\thello\n\
              09:16\tMe x\t\"two\nlines \"\"quoted\"\"\"\n\n22/12/2026\n08:00\t\tAn joined\n"
         );
+    }
+
+    #[test]
+    fn one_line_text_starting_with_a_quote_is_quoted() {
+        let text = format_history(&[], &[line(1, "1:00", "A", plain("\"hi\" she said"))], "%d");
+        assert_eq!(text, "\n01\n1:00\tA\t\"\"\"hi\"\" she said\"\n");
+    }
+
+    #[test]
+    fn written_files_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("lgtk-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("out.txt");
+        std::fs::write(&dest, "old").unwrap();
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_file(&dest, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "new");
+        let mode = std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(mode, 0o600);
     }
 
     #[test]
