@@ -2025,6 +2025,8 @@ pub(super) fn ensure_new_message_separator(state: &AppState) {
     sep_row.append(&row_box);
     state.message_list.append(&sep_row);
     *state.new_sep_row.borrow_mut() = Some(sep_row);
+    // A photo arriving below the marker starts its own grid.
+    image_groups::end_tail(state);
 }
 
 pub(super) fn dismiss_new_marker(state: &AppState) {

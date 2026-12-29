@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::protocol::ImageGroup;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// Width of the whole grid, in pixels.
 const GRID_WIDTH: i32 = 300;
@@ -29,6 +29,15 @@ struct Grid {
     bubble: gtk::Box,
     /// Photos by their place in the group, then id.
     members: BTreeMap<(u32, String), MessageInfo>,
+    /// Tiles already built, kept across redraws so their pictures, download
+    /// state and reactions stay as they are.
+    tiles: HashMap<String, Tile>,
+}
+
+struct Tile {
+    overlay: gtk::Overlay,
+    sizer: gtk::Box,
+    more: gtk::Label,
 }
 
 #[derive(Default)]
@@ -37,8 +46,10 @@ pub(super) struct ImageGrids {
     grids: HashMap<String, Grid>,
     /// Row owner of every photo in a grid, the owner included.
     owners: HashMap<String, String>,
-    /// The group of the last message added below, while it can still grow.
-    tail: Option<GroupKey>,
+    /// Owner of the grid drawn last, while the next photo may still join it.
+    tail: Option<String>,
+    /// Photos whose download failed, so a rebuilt tile still says so.
+    failed: HashSet<String>,
 }
 
 fn group_of(msg: &MessageInfo) -> Option<&ImageGroup> {
@@ -96,17 +107,15 @@ pub(super) fn tile_size(length: usize) -> (i32, i32) {
 /// Returns true when the message needs no row of its own.
 pub(super) fn take(state: &AppState, msg: &MessageInfo) -> bool {
     let key = key_of(msg);
+    // Only the grid drawn directly above can grow; an older grid of the same
+    // group stays as it is.
     let owner = {
         let grids = state.image_grids.borrow();
-        let Some(key) = key.as_ref().filter(|key| grids.tail.as_ref() == Some(*key)) else {
-            drop(grids);
-            state.image_grids.borrow_mut().tail = None;
-            return false;
-        };
         grids
-            .grids
-            .iter()
-            .find(|(_, grid)| grid.key == *key)
+            .tail
+            .as_ref()
+            .and_then(|owner| grids.grids.get(owner).map(|grid| (owner, grid)))
+            .filter(|(_, grid)| key.as_ref() == Some(&grid.key))
             .map(|(owner, grid)| (owner.clone(), grid.row.clone()))
     };
     let Some((owner, row)) = owner else {
@@ -155,9 +164,10 @@ pub(super) fn start(
                 row: row.clone(),
                 bubble: bubble.clone(),
                 members: BTreeMap::from([(place(msg), msg.clone())]),
+                tiles: HashMap::new(),
             },
         );
-        grids.tail = Some(key);
+        grids.tail = Some(msg.id.clone());
     }
     redraw(state, &msg.id);
     true
@@ -185,6 +195,7 @@ pub(super) fn replace(state: &AppState, msg: &MessageInfo) -> bool {
         };
         grid.members.retain(|(_, id), _| *id != msg.id);
         grid.members.insert(place(msg), msg.clone());
+        grid.tiles.remove(&msg.id);
     }
     redraw(state, &owner);
     true
@@ -196,26 +207,37 @@ pub(super) fn remove(state: &AppState, id: &str) -> bool {
     let Some(owner) = owner_of(state, id) else {
         return false;
     };
-    let left = {
+    let first = {
         let mut grids = state.image_grids.borrow_mut();
         grids.owners.remove(id);
+        grids.failed.remove(id);
         let Some(grid) = grids.grids.get_mut(&owner) else {
             return false;
         };
         grid.members.retain(|(_, member), _| member != id);
-        grid.members.len()
+        grid.tiles.remove(id);
+        grid.members.values().next().map(|m| m.id.clone())
     };
     reactions::forget(state, id);
     state.media_slots.borrow_mut().remove(id);
     state.media_msgs.borrow_mut().remove(id);
-    if left == 0 {
+    let Some(first) = first else {
         let mut grids = state.image_grids.borrow_mut();
-        if let Some(grid) = grids.grids.remove(&owner)
-            && grids.tail.as_ref() == Some(&grid.key)
-        {
+        grids.grids.remove(&owner);
+        if grids.tail.as_deref() == Some(owner.as_str()) {
             grids.tail = None;
         }
         return false;
+    };
+    if id == owner {
+        // The row stays with the unsent owner; its read receipt follows the
+        // first photo still shown.
+        let slot = state.receipt_slots.borrow_mut().remove(id);
+        if let Some(slot) = slot {
+            state.receipt_slots.borrow_mut().insert(first, slot);
+        }
+    } else {
+        state.message_rows.borrow_mut().remove(id);
     }
     redraw(state, &owner);
     true
@@ -254,11 +276,12 @@ pub(super) fn forget_rows(state: &AppState, rows: &[gtk::Widget]) -> Vec<String>
     let mut ids = Vec::new();
     for owner in gone {
         if let Some(grid) = grids.grids.remove(&owner) {
-            if grids.tail.as_ref() == Some(&grid.key) {
+            if grids.tail.as_deref() == Some(owner.as_str()) {
                 grids.tail = None;
             }
             for member in grid.members.values() {
                 grids.owners.remove(&member.id);
+                grids.failed.remove(&member.id);
                 ids.push(member.id.clone());
             }
         }
@@ -272,7 +295,7 @@ pub(super) fn end_tail(state: &AppState) {
 }
 
 /// The group the next message may join, kept while a row is rebuilt.
-pub(super) struct Tail(Option<GroupKey>);
+pub(super) struct Tail(Option<String>);
 
 pub(super) fn tail(state: &AppState) -> Tail {
     Tail(state.image_grids.borrow().tail.clone())
@@ -307,14 +330,27 @@ fn redraw(state: &AppState, owner: &str) {
             grid.members.values().cloned().collect::<Vec<_>>(),
         )
     };
-    while let Some(child) = bubble.first_child() {
-        bubble.remove(&child);
-    }
     let count = members.len();
     let label = crate::i18n::tf("image_group_count", &[("n", &count.to_string())]);
     bubble.update_property(&[gtk::accessible::Property::Label(&label)]);
     let shown = count.min(MOST_SHOWN);
     let more = count - shown;
+    // Built tiles move to the new layout; only photos without one get a tile.
+    let mut tiles = {
+        let mut grids = state.image_grids.borrow_mut();
+        let Some(grid) = grids.grids.get_mut(owner) else {
+            return;
+        };
+        std::mem::take(&mut grid.tiles)
+    };
+    for tile in tiles.values() {
+        if let Some(line) = tile.overlay.parent().and_downcast::<gtk::Box>() {
+            line.remove(&tile.overlay);
+        }
+    }
+    while let Some(child) = bubble.first_child() {
+        bubble.remove(&child);
+    }
     let grid = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(GAP)
@@ -323,6 +359,7 @@ fn redraw(state: &AppState, owner: &str) {
         .css_classes(["line-image-grid"])
         .build();
     let mut members = members.into_iter();
+    let mut kept = HashMap::new();
     let lines = line_lengths(shown);
     let last_line = lines.len().saturating_sub(1);
     for (index, length) in lines.into_iter().enumerate() {
@@ -333,13 +370,15 @@ fn redraw(state: &AppState, owner: &str) {
                 break;
             };
             let last = index == last_line && column + 1 == length;
-            line.append(&tile(
-                state,
-                &msg,
-                width,
-                height,
-                if last { more } else { 0 },
-            ));
+            let tile = tiles
+                .remove(&msg.id)
+                .unwrap_or_else(|| tile(state, &msg, width, height));
+            tile.sizer.set_size_request(width, height);
+            let extra = if last { more } else { 0 };
+            tile.more.set_label(&format!("+{extra}"));
+            tile.more.set_visible(extra > 0);
+            line.append(&tile.overlay);
+            kept.insert(msg.id.clone(), tile);
         }
         grid.append(&line);
     }
@@ -347,6 +386,9 @@ fn redraw(state: &AppState, owner: &str) {
     for msg in members {
         state.media_slots.borrow_mut().remove(&msg.id);
         remember(state, &msg);
+    }
+    if let Some(grid) = state.image_grids.borrow_mut().grids.get_mut(owner) {
+        grid.tiles = kept;
     }
     bubble.append(&grid);
     state.message_list.queue_allocate();
@@ -373,13 +415,22 @@ fn ready_path(state: &AppState, msg: &MessageInfo) -> Option<String> {
         })
 }
 
-fn tile(state: &AppState, msg: &MessageInfo, width: i32, height: i32, more: usize) -> gtk::Overlay {
+fn tile(state: &AppState, msg: &MessageInfo, width: i32, height: i32) -> Tile {
+    // Reactions and paths may have changed since the photo joined the grid.
+    let msg = state
+        .reply_messages
+        .borrow()
+        .get(&msg.id)
+        .filter(|current| current.content_type != "UNSENT")
+        .cloned()
+        .unwrap_or_else(|| msg.clone());
+    let msg = &msg;
     // The overlay is as large as the sizer; the picture on top never changes that.
     let sizer = gtk::Box::builder()
         .width_request(width)
         .height_request(height)
         .build();
-    let tile = gtk::Overlay::builder()
+    let overlay = gtk::Overlay::builder()
         .child(&sizer)
         .overflow(gtk::Overflow::Hidden)
         .css_classes(["line-image-tile"])
@@ -388,7 +439,8 @@ fn tile(state: &AppState, msg: &MessageInfo, width: i32, height: i32, more: usiz
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["line-image-tile-slot"])
         .build();
-    match ready_path(state, msg) {
+    let failed = state.image_grids.borrow().failed.contains(&msg.id);
+    match ready_path(state, msg).filter(|_| !failed) {
         Some(path) => {
             let picture = make_media_picture_placeholder(false);
             fit_picture(&slot, &picture);
@@ -400,33 +452,60 @@ fn tile(state: &AppState, msg: &MessageInfo, width: i32, height: i32, more: usiz
         }
         None => {
             let placeholder = gtk::Label::builder()
-                .label(crate::i18n::t("loading_image"))
+                .label(crate::i18n::t(if failed {
+                    "image_unavailable"
+                } else {
+                    "loading_image"
+                }))
                 .wrap(true)
                 .justify(gtk::Justification::Center)
                 .vexpand(true)
-                .css_classes(["dim-label", "caption", "line-media-placeholder"])
+                .css_classes(if failed {
+                    ["dim-label", "caption", "line-media-failed"]
+                } else {
+                    ["dim-label", "caption", "line-media-placeholder"]
+                })
                 .build();
+            // A click opens the viewer, which downloads the photo. The label
+            // goes when the picture arrives, and the click with it.
+            wire_media_open_click_widget(state, placeholder.upcast_ref(), msg);
             slot.append(&placeholder);
         }
     }
-    tile.add_overlay(&slot);
+    overlay.add_overlay(&slot);
     replies::wire_context(&slot, msg);
     let reactions = reactions::strip(state, msg, &slot);
     reactions.set_halign(gtk::Align::Start);
     reactions.set_valign(gtk::Align::End);
     reactions.add_css_class("line-image-tile-reactions");
-    tile.add_overlay(&reactions);
-    if more > 0 {
-        let label = gtk::Label::builder()
-            .label(format!("+{more}"))
-            .can_target(false)
-            .css_classes(["line-image-tile-more"])
-            .build();
-        tile.add_overlay(&label);
-    }
+    overlay.add_overlay(&reactions);
+    let more = gtk::Label::builder()
+        .can_target(false)
+        .visible(false)
+        .css_classes(["line-image-tile-more"])
+        .build();
+    overlay.add_overlay(&more);
     state.media_slots.borrow_mut().insert(msg.id.clone(), slot);
     remember(state, msg);
-    tile
+    Tile {
+        overlay,
+        sizer,
+        more,
+    }
+}
+
+/// Note that a photo in a grid could not be downloaded, so its tile keeps
+/// saying so when the grid is drawn again.
+pub(super) fn mark_failed(state: &AppState, id: &str) {
+    let mut grids = state.image_grids.borrow_mut();
+    if grids.owners.contains_key(id) {
+        grids.failed.insert(id.to_string());
+    }
+}
+
+/// A photo in a grid arrived after all; forget an earlier failure.
+pub(super) fn mark_ready(state: &AppState, id: &str) {
+    state.image_grids.borrow_mut().failed.remove(id);
 }
 
 /// Keep what the viewer knows of a photo, including paths that arrived after
@@ -748,6 +827,87 @@ mod tests {
         state.message_list.scroll_to_end();
         settle();
         capture("image-grid-more");
+
+        let chips = |row: &gtk::Box| {
+            let mut count = 0;
+            let mut stack = vec![row.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                count += usize::from(widget.has_css_class("line-reaction-chip"));
+                let mut child = widget.first_child();
+                while let Some(current) = child {
+                    child = current.next_sibling();
+                    stack.push(current);
+                }
+            }
+            count
+        };
+        let append = |values: Vec<serde_json::Value>| {
+            for value in values {
+                let message: MessageInfo = serde_json::from_value(value).unwrap();
+                append_message(&state, &message, true);
+                note_appended(&state, &message);
+            }
+            for _ in 0..4 {
+                settle();
+            }
+        };
+
+        // A reaction on a photo stays when the grid is drawn again, and the
+        // photos already drawn keep their tiles.
+        let reaction: crate::protocol::MessageReaction = serde_json::from_value(
+            serde_json::json!({"from": "u-friend", "at": 1, "kind": "NICE"}),
+        )
+        .unwrap();
+        reactions::apply(
+            &state,
+            "u-fixture",
+            &group.mid,
+            "1003",
+            "u-friend",
+            Some(reaction),
+        );
+        settle();
+        assert_eq!(chips(&row), 1);
+        let slot = state.media_slots.borrow()["1003"].clone();
+        unsend::apply(&state, "u-fixture", &group.mid, "1005");
+        settle();
+        assert_eq!(tiles(row.upcast_ref()), 3);
+        assert_eq!(chips(&row), 1);
+        assert_eq!(state.media_slots.borrow()["1003"], slot);
+
+        // Unsending the photo that owns the row keeps the grid and its receipt.
+        let had_receipt = state.receipt_slots.borrow().contains_key("1011");
+        unsend::apply(&state, "u-fixture", &group.mid, "1011");
+        settle();
+        assert_eq!(tiles(mine.upcast_ref()), 3);
+        assert_eq!(owner_of(&state, "1012").as_deref(), Some("1011"));
+        assert_eq!(state.message_rows.borrow()["1012"], mine);
+        if had_receipt {
+            assert!(state.receipt_slots.borrow().contains_key("1012"));
+        }
+
+        // A message between photos of one group splits it, and the later
+        // photos only join the grid right above them.
+        append(vec![
+            photo_message(2201, "u-friend", "g-split", 1, 4, 200),
+            photo_message(2202, "u-friend", "g-split", 2, 4, 200),
+            text(2210, "u-fixture", "Chờ chút", 201),
+            photo_message(2203, "u-friend", "g-split", 3, 4, 202),
+            photo_message(2204, "u-friend", "g-split", 4, 4, 202),
+        ]);
+        let first = state.message_rows.borrow()["2201"].clone();
+        let second = state.message_rows.borrow()["2203"].clone();
+        assert_ne!(first, second);
+        assert_eq!(tiles(first.upcast_ref()), 2);
+        assert_eq!(tiles(second.upcast_ref()), 2);
+        assert_eq!(owner_of(&state, "2204").as_deref(), Some("2203"));
+
+        // The new-messages marker ends a grid too.
+        append(vec![photo_message(2301, "u-friend", "g-marker", 1, 2, 300)]);
+        ensure_new_message_separator(&state);
+        append(vec![photo_message(2302, "u-friend", "g-marker", 2, 2, 300)]);
+        assert_eq!(owner_of(&state, "2302").as_deref(), Some("2302"));
+        dismiss_new_marker(&state);
 
         state.window.destroy();
         let _ = state.sidecar.request("fixture_exit", None);

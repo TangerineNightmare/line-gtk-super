@@ -1889,6 +1889,14 @@ pub(super) fn mark_media_failed(state: &AppState, message_id: &str) {
         .css_classes(["dim-label", "line-media-failed"])
         .build();
     bubble.append(&label);
+    // A photo in a grid keeps saying so when the grid is drawn again, and a
+    // click tries again through the viewer.
+    if bubble.has_css_class("line-image-tile-slot") {
+        image_groups::mark_failed(state, message_id);
+        if let Some(msg) = msg.as_ref() {
+            wire_media_open_click_widget(state, label.upcast_ref(), msg);
+        }
+    }
 }
 
 pub(super) fn make_media_picture_placeholder(sticker: bool) -> gtk::Picture {
@@ -2276,6 +2284,7 @@ pub(super) fn pump_media_queue(state: &AppState) {
                 }
                 child = next_w;
             }
+            image_groups::mark_ready(&state2, &message_id2);
             let pic = make_media_picture_placeholder(is_sticker);
             image_groups::fit_picture(&bubble2, &pic);
             apply_frames_to_picture(&pic, frames, animate);
