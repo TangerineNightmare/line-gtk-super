@@ -10,12 +10,32 @@ Deno.test("the recipient sees the picked name, not the cache copy's", () => {
   assertEquals(outgoingFileName(copy, "Ảnh Tết.zip"), "Ảnh Tết.zip");
 });
 
-Deno.test("a missing or unusable name falls back to the copy's name", () => {
-  const copy = "/data/cache/media/out-1-file.pdf";
-  const unusable = [undefined, null, "", "   ", ".", "..", "\u0007"];
+Deno.test("a missing or unusable name never shows the cache's time stamp", () => {
+  const unusable = [undefined, null, "", "   ", ".", "..", "\u0007", "\u202e"];
   for (const requested of unusable) {
-    assertEquals(outgoingFileName(copy, requested), "out-1-file.pdf");
+    assertEquals(
+      outgoingFileName("/data/cache/media/out-1734567-Bocao.pdf", requested),
+      "Bocao.pdf",
+    );
+    assertEquals(
+      outgoingFileName("/data/cache/media/out-1734567-.pdf", requested),
+      "file.pdf",
+    );
   }
+  assertEquals(outgoingFileName("/data/stickers/42.png"), "42.png");
+  assertEquals(outgoingFileName(""), "file");
+});
+
+Deno.test("a picked name loses C1 controls and bidi or format marks", () => {
+  const copy = "/data/cache/media/out-1-x.pdf";
+  assertEquals(
+    outgoingFileName(copy, "invoice\u202efdp.exe"),
+    "invoicefdp.exe",
+  );
+  assertEquals(
+    outgoingFileName(copy, "\ufeff\u200ea\u2066b\u2069\u0085c\u061c.txt"),
+    "abc.txt",
+  );
 });
 
 Deno.test("a picked name never carries a folder or control characters", () => {

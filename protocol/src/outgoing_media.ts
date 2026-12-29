@@ -32,13 +32,28 @@ export function outgoingFileName(
   filePath: string,
   requested?: string | null,
 ): string {
-  const fallback = filePath.split("/").pop() || "file.bin";
   const picked = (requested ?? "").split(/[\\/]/).pop() ?? "";
-  // deno-lint-ignore no-control-regex
-  const stripped = picked.replace(/[\u0000-\u001f\u007f]/g, "");
-  const clean = stripped.trim().normalize("NFC");
-  if (!clean || clean === "." || clean === "..") return fallback;
+  const clean = picked.replace(UNSAFE_NAME_CHARS, "").trim().normalize("NFC");
+  if (!clean || clean === "." || clean === "..") return cacheFallback(filePath);
   return fitFileName(clean, 200);
+}
+
+// C0/C1 controls, and the bidi and format marks that can make a name read
+// differently from what it is ("invoice\u202Efdp.exe" shows as "invoiceexe.pdf").
+const UNSAFE_NAME_CHARS =
+  // deno-lint-ignore no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+/**
+ * Name for a send with no usable picked name. The cache copy is named
+ * out-<time>-<stem>.<ext>; the time part is the cache's, not the person's.
+ */
+function cacheFallback(filePath: string): string {
+  const base = filePath.split("/").pop() ?? "";
+  const name = base.replace(/^out-\d+-/, "").replace(UNSAFE_NAME_CHARS, "");
+  const dot = name.lastIndexOf(".");
+  if (dot === 0 || !name) return "file" + name;
+  return name;
 }
 
 /** Shortens a name to `maxBytes` of UTF-8, keeping a short extension. */
