@@ -101,11 +101,11 @@ LINE fixes it. Letter Sealing message encryption is independent of this setting.
 ## Verification at fork time
 
 - `cargo clippy --all-targets --all-features -- -D warnings`: clean.
-- Rust tests: 249 passed, 38 ignored. Display fixtures and the live translation test are
+- Rust tests: 254 passed, 38 ignored. Display fixtures and the live translation test are
   ignored by default. (192 before the fork ports.)
-- `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 454 passed.
+- `deno task --config protocol/deno.json check` (fmt, lint, type check, tests): 473 passed.
   #12 reports 390; the 5 removed food-poll tests, the video fix and the fork ports bring
-  it to 454 (387 before the fork ports).
+  it to 473 (387 before the fork ports).
 - The Ubuntu 24.04 tarball starts in a clean `ubuntu:24.04` container that has only the
   runtime packages from `packaging/ubuntu/INSTALL.md` installed.
 - Used day to day on Ubuntu 24.04 for QR login, chat, and translation through LTEngine.
