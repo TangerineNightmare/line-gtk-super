@@ -311,10 +311,11 @@ pub(super) fn shared_context_response(
         shared_context_failed(state);
         return;
     };
-    let messages: Vec<_> = messages
+    let mut messages: Vec<_> = messages
         .iter()
         .map(|message| unsend::masked(state, message))
         .collect();
+    image_groups::drop_unsent_members(&mut messages);
     if !messages
         .iter()
         .any(|message| message.id == message_id && message.content_type != "UNSENT")
@@ -1091,6 +1092,7 @@ fn unseen(state: &AppState, messages: Vec<MessageInfo>) -> Vec<MessageInfo> {
             .filter(|m| m.id.is_empty() || !seen.contains(&m.id))
             .collect()
     };
+    image_groups::drop_unsent_members(&mut fresh);
     fresh.sort_by_key(|m| m.created_time);
     fresh
 }

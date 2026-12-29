@@ -289,6 +289,40 @@ pub(super) fn forget_rows(state: &AppState, rows: &[gtk::Widget]) -> Vec<String>
     ids
 }
 
+/// The group of an unsent photo that was sent as part of a group.
+fn unsent_key(msg: &MessageInfo) -> Option<GroupKey> {
+    let group = msg.image_group.as_ref()?;
+    (msg.content_type == "UNSENT" && group.total > 1 && !msg.id.is_empty()).then(|| GroupKey {
+        from: msg.from.clone(),
+        id: group.id.clone(),
+    })
+}
+
+/// True when `msg` is an unsent photo of the grid drawn directly above: like
+/// an unsend seen live, it leaves no row and the grid can still grow.
+pub(super) fn absorbs_unsent(state: &AppState, msg: &MessageInfo) -> bool {
+    let Some(key) = unsent_key(msg) else {
+        return false;
+    };
+    let grids = state.image_grids.borrow();
+    grids
+        .tail
+        .as_ref()
+        .and_then(|owner| grids.grids.get(owner))
+        .is_some_and(|grid| grid.key == key)
+}
+
+/// Leave out unsent photos whose group still has a photo in `messages`, so a
+/// reloaded chat shows the grid without them, as it looked when they were
+/// unsent. A group with every photo unsent keeps its notices.
+pub(super) fn drop_unsent_members(messages: &mut Vec<MessageInfo>) {
+    let live: HashSet<GroupKey> = messages.iter().filter_map(key_of).collect();
+    if live.is_empty() {
+        return;
+    }
+    messages.retain(|msg| unsent_key(msg).is_none_or(|key| !live.contains(&key)));
+}
+
 /// Let the next message start fresh, e.g. before older rows are added above.
 pub(super) fn end_tail(state: &AppState) {
     state.image_grids.borrow_mut().tail = None;
@@ -594,6 +628,35 @@ mod tests {
         }
         let ids: Vec<_> = members.values().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["10", "20", "30"]);
+    }
+
+    #[test]
+    fn unsent_photos_leave_a_group_that_still_has_photos() {
+        let unsent = |id: &str, seq| {
+            let mut msg = photo(id, "u1", Some(("g", seq, 3)));
+            msg.content_type = "UNSENT".into();
+            msg
+        };
+        let mut list = vec![
+            unsent("1", 1),
+            photo("2", "u1", Some(("g", 2, 3))),
+            unsent("3", 3),
+        ];
+        drop_unsent_members(&mut list);
+        assert_eq!(
+            list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["2"]
+        );
+        // Every photo unsent: the notices stay.
+        let mut gone = vec![unsent("1", 1), unsent("3", 3)];
+        drop_unsent_members(&mut gone);
+        assert_eq!(gone.len(), 2);
+        // Another sender's unsent photo with the same tag is not part of it.
+        let mut other = unsent("4", 1);
+        other.from = "u2".into();
+        let mut mixed = vec![other, photo("5", "u1", Some(("g", 2, 3)))];
+        drop_unsent_members(&mut mixed);
+        assert_eq!(mixed.len(), 2);
     }
 
     /// A made-up photo: a sky gradient, a hill and a sun, in a few palettes.
@@ -908,6 +971,37 @@ mod tests {
         append(vec![photo_message(2302, "u-friend", "g-marker", 2, 2, 300)]);
         assert_eq!(owner_of(&state, "2302").as_deref(), Some("2302"));
         dismiss_new_marker(&state);
+
+        // A reloaded chat draws unsent photos of a group the way an unsend
+        // seen live left it: no row of their own, one grid for the rest.
+        let unsent = |id: u64, gid: &str, seq: u32, total: u32| {
+            serde_json::json!({
+                "id": id.to_string(), "from": "u-friend", "to": group.mid, "text": "",
+                "createdTime": start + 400_000, "mine": false, "contentType": "UNSENT",
+                "imageGroup": {"id": gid, "seq": seq, "total": total},
+            })
+        };
+        let reload: Vec<MessageInfo> = vec![
+            text(3301, "u-fixture", "Xem lại", 390),
+            photo_message(3302, "u-friend", "g-reload", 1, 3, 400),
+            unsent(3303, "g-reload", 2, 3),
+            photo_message(3304, "u-friend", "g-reload", 3, 3, 400),
+            unsent(3402, "g-head", 1, 3),
+            photo_message(3403, "u-friend", "g-head", 2, 3, 401),
+            photo_message(3404, "u-friend", "g-head", 3, 3, 401),
+        ]
+        .into_iter()
+        .map(|value| serde_json::from_value(value).unwrap())
+        .collect();
+        apply_messages(&state, reload);
+        for _ in 0..8 {
+            settle();
+        }
+        assert_eq!(state.message_list.message_count(), 3);
+        assert_eq!(owner_of(&state, "3304").as_deref(), Some("3302"));
+        assert_eq!(owner_of(&state, "3404").as_deref(), Some("3403"));
+        assert!(!state.message_rows.borrow().contains_key("3303"));
+        assert!(!state.message_rows.borrow().contains_key("3402"));
 
         state.window.destroy();
         let _ = state.sidecar.request("fixture_exit", None);

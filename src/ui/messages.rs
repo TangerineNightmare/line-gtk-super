@@ -30,6 +30,7 @@ fn apply_messages_inner(state: &AppState, mut messages: Vec<MessageInfo>) {
         .iter()
         .map(|message| unsend::masked(state, message))
         .collect();
+    image_groups::drop_unsent_members(&mut messages);
     // 取得中に届いたイベントを、先に開始した履歴の応答で消さない。
     let oldest_fetched = messages.iter().map(|m| m.created_time).min().unwrap_or(0);
     let existing_events: Vec<_> = state
@@ -402,6 +403,9 @@ fn append_message_rows(state: &AppState, msg: &MessageInfo, live: bool) {
     let masked = unsend::masked(state, msg);
     let msg = &masked;
     if !msg.id.is_empty() && !state.seen_msg_ids.borrow_mut().insert(msg.id.clone()) {
+        return;
+    }
+    if image_groups::absorbs_unsent(state, msg) {
         return;
     }
 
