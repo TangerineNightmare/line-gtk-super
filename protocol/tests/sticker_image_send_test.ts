@@ -107,7 +107,10 @@ async function encryptedFixture(
     rejectEverySend?: boolean;
     uploadErrorAt?: number;
     file?: boolean;
-    peerUnsupported?: boolean;
+    /** Chat to send to; defaults to the group. */
+    to?: string;
+    /** Key negotiation reports this mid as having no Letter Sealing. */
+    unsupportedMid?: string;
   },
   check: (f: {
     sends: SendOptions[];
@@ -195,9 +198,10 @@ async function encryptedFixture(
     }) as unknown as typeof base.obs.uploadObjTalk;
     base.talk.getPreviousMessagesV2WithRequest = () =>
       Promise.resolve([] as never);
-    if (options.peerUnsupported) {
+    const unsupportedMid = options.unsupportedMid;
+    if (unsupportedMid) {
       base.e2ee.encryptE2EEMessage = () =>
-        Promise.reject(new InternalError("Not support E2EE", "c-group"));
+        Promise.reject(new InternalError("Not support E2EE", unsupportedMid));
     }
     base.obs.uploadMediaByE2EE = () => {
       fallbackUploads++;
@@ -241,7 +245,7 @@ async function encryptedFixture(
     );
     await outgoing.sendMedia(
       1,
-      "c-group",
+      options.to ?? "c-group",
       source,
       options.video
         ? "video"
@@ -472,10 +476,30 @@ Deno.test("a sealed file carries its name inside the envelope only", () =>
   }));
 
 Deno.test("a peer without Letter Sealing gets plain media, with nothing sealed uploaded", () =>
-  encryptedFixture({ file: true, peerUnsupported: true }, (f) => {
-    assertEquals(f.errors, []);
-    assertEquals(f.uploads, []);
-    assertEquals(f.sends, []);
-    assertEquals(f.plainUploads, ["report.pdf"]);
-    assertEquals(f.results.length, 1);
-  }));
+  encryptedFixture(
+    { file: true, to: "u-peer", unsupportedMid: "u-peer" },
+    (f) => {
+      assertEquals(f.errors, []);
+      assertEquals(f.uploads, []);
+      assertEquals(f.sends, []);
+      assertEquals(f.plainUploads, ["report.pdf"]);
+      assertEquals(f.results.length, 1);
+    },
+  ));
+
+for (
+  const [name, to, unsupportedMid] of [
+    ["a group whose key creator has no Letter Sealing", "c-group", "u-creator"],
+    ["a group reported as having no Letter Sealing", "c-group", "c-group"],
+    ["a user chat when another mid has no Letter Sealing", "u-peer", "u-other"],
+  ]
+) {
+  Deno.test(`${name} never gets plain media`, () =>
+    encryptedFixture({ file: true, to, unsupportedMid }, (f) => {
+      assertEquals(f.errors.length, 1);
+      assertEquals(f.uploads, []);
+      assertEquals(f.sends, []);
+      assertEquals(f.plainUploads, []);
+      assertEquals(f.results, []);
+    }));
+}

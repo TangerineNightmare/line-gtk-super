@@ -674,8 +674,9 @@ export function createOutgoingMedia(runtime: OutgoingMediaRuntime) {
           });
         } catch (error) {
           // Raised before the upload, so nothing has been sent yet. Official
-          // Accounts and users without Letter Sealing take plain media.
-          if (!isE2EEUnsupported(error)) throw error;
+          // Accounts and users without Letter Sealing take plain media;
+          // groups never do.
+          if (!isE2EEUnsupported(error, chatMid)) throw error;
           plain = true;
         }
       }
