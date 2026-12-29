@@ -852,6 +852,7 @@
   "remind_undo": "เลิกทำ",
   "remind_cancelled": "ยกเลิกการเตือนแล้ว",
   "remind_save_failed": "บันทึกการเตือนไม่ได้",
+  "remind_full": "มีการเตือนมากเกินไป ยกเลิกรายการใดรายการหนึ่งก่อน",
   "remind_notification_title": "การเตือน: {chat}",
   "remind_notification_body": "คลิกเพื่อดูข้อความอีกครั้ง",
   "remind_other_account": "การเตือนนี้เป็นของบัญชีอื่น ลงชื่อเข้าใช้บัญชีนั้นเพื่อเปิดข้อความ",

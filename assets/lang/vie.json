@@ -925,6 +925,7 @@
   "remind_undo": "Hoàn tác",
   "remind_cancelled": "Đã hủy lời nhắc.",
   "remind_save_failed": "Không lưu được lời nhắc.",
+  "remind_full": "Bạn có quá nhiều lời nhắc. Hãy hủy bớt một lời nhắc trước.",
   "remind_notification_title": "Nhắc tin nhắn: {chat}",
   "remind_notification_body": "Bấm để xem lại tin nhắn.",
   "remind_other_account": "Lời nhắc này thuộc tài khoản khác. Đăng nhập tài khoản đó để mở tin nhắn.",

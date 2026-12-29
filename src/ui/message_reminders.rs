@@ -4,7 +4,8 @@
 //! When the time comes a desktop notification names the chat, and clicking
 //! it opens the chat at that message. Reminders are saved per account, so
 //! one that came due while the app was closed, or while another account was
-//! signed in, shows as soon as its account is ready again.
+//! signed in, shows as soon as its account is ready again. One that comes due
+//! while notifications are snoozed waits for the snooze to end.
 
 use super::*;
 use crate::desktop_notify::{ChatNotification, NotificationTicket};
@@ -202,6 +203,7 @@ fn remind(state: &AppState, message_id: &str, preset: Preset) {
         return;
     };
     let Some(due_at) = preset.due_at(&chrono::Local::now()) else {
+        toast(state, &crate::i18n::t("remind_save_failed"));
         return;
     };
     let reminder = MessageReminder {
@@ -216,6 +218,14 @@ fn remind(state: &AppState, message_id: &str, preset: Preset) {
         &message.id,
     )
     .cloned();
+    if !reminders::has_room(
+        state.config.borrow().message_reminders(&account),
+        &chat_mid,
+        &message.id,
+    ) {
+        toast(state, &crate::i18n::t("remind_full"));
+        return;
+    }
     let saved = state
         .config
         .borrow_mut()
@@ -327,6 +337,12 @@ fn start_checker(state: &AppState) {
 
 fn check(state: &AppState) {
     if !*state.session_ready.borrow() {
+        return;
+    }
+    // While notifications are snoozed, due reminders wait and show when the
+    // snooze ends. With notifications switched off they still show: a
+    // reminder is something the user asked for, one message at a time.
+    if notifications_muted_until_epoch(state) > 0 {
         return;
     }
     let Some(account) = state.self_mid.borrow().clone() else {

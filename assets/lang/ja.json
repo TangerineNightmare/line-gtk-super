@@ -925,6 +925,7 @@
   "remind_undo": "元に戻す",
   "remind_cancelled": "通知を取り消しました。",
   "remind_save_failed": "通知を保存できませんでした。",
+  "remind_full": "通知が多すぎます。先にどれかを取り消してください。",
   "remind_notification_title": "リマインダー：{chat}",
   "remind_notification_body": "クリックするとメッセージを表示します。",
   "remind_other_account": "この通知は別のアカウントのものです。そのアカウントでログインするとメッセージを開けます。",

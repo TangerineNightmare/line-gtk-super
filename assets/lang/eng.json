@@ -925,6 +925,7 @@
   "remind_undo": "Undo",
   "remind_cancelled": "Reminder cancelled.",
   "remind_save_failed": "Couldn't save the reminder.",
+  "remind_full": "You have too many reminders. Cancel one first.",
   "remind_notification_title": "Reminder: {chat}",
   "remind_notification_body": "Click to see the message again.",
   "remind_other_account": "This reminder is for another account. Sign in to it to open the message.",

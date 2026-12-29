@@ -5,10 +5,10 @@
 //! in the message cache with the rest of the chat, and the reminder looks it
 //! up again when it is due.
 
-use chrono::{DateTime, Duration, TimeZone};
+use chrono::{DateTime, Duration, NaiveDateTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
-/// Kept per account; the soonest ones win when there are more.
+/// Kept per account. A new reminder beyond this is refused, not dropped.
 pub const MAX_PER_ACCOUNT: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,13 +86,25 @@ impl Preset {
                     .and_hms_opt(MORNING_HOUR, 0, 0)?;
                 // A clock change at 9:00 is unheard of, but take the first
                 // valid moment rather than giving up.
-                now.timezone()
-                    .from_local_datetime(&morning)
-                    .earliest()
-                    .map(|due| due.timestamp())
+                let zone = now.timezone();
+                first_valid(morning, |local| {
+                    zone.from_local_datetime(&local)
+                        .earliest()
+                        .map(|due| due.timestamp())
+                })
             }
         }
     }
+}
+
+/// The first local time from `start` that exists, a minute at a time, so a
+/// time skipped by a clock change moves to just after the change.
+fn first_valid(
+    start: NaiveDateTime,
+    resolve: impl Fn(NaiveDateTime) -> Option<i64>,
+) -> Option<i64> {
+    // Clock changes skip at most a few hours.
+    (0..=24 * 60).find_map(|minutes| resolve(start + Duration::minutes(minutes)))
 }
 
 /// How the due time is shown: the clock alone today, "tomorrow" before the
@@ -122,13 +134,24 @@ where
     }
 }
 
-/// Adds or moves the reminder for a message; one per message.
-pub fn put(list: &mut Vec<MessageReminder>, reminder: MessageReminder) {
+/// Whether a reminder for this message fits: moving one always does.
+pub fn has_room(list: &[MessageReminder], chat_mid: &str, message_id: &str) -> bool {
+    find(list, chat_mid, message_id).is_some()
+        || list.iter().filter(|r| r.valid()).count() < MAX_PER_ACCOUNT
+}
+
+/// Adds or moves the reminder for a message; one per message. Returns false,
+/// changing nothing, when the list is full and the message has none yet.
+pub fn put(list: &mut Vec<MessageReminder>, reminder: MessageReminder) -> bool {
+    if !has_room(list, &reminder.chat_mid, &reminder.message_id) {
+        return false;
+    }
     list.retain(|existing| {
         !(existing.chat_mid == reminder.chat_mid && existing.message_id == reminder.message_id)
     });
     list.push(reminder);
     tidy(list);
+    true
 }
 
 /// Removes the reminder for a message. Returns whether there was one.
@@ -225,6 +248,24 @@ mod tests {
     }
 
     #[test]
+    fn a_morning_skipped_by_a_clock_change_moves_past_it() {
+        let start = chrono::NaiveDate::from_ymd_opt(2027, 3, 14)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        // 9:00 to 9:59 do not exist that day.
+        let resolve = |local: NaiveDateTime| {
+            use chrono::Timelike;
+            (local.hour() != 9).then(|| local.and_utc().timestamp())
+        };
+        assert_eq!(
+            first_valid(start, resolve),
+            Some(start.and_utc().timestamp() + 3600)
+        );
+        assert_eq!(first_valid(start, |_| None), None);
+    }
+
+    #[test]
     fn preset_ids_round_trip() {
         for preset in Preset::ALL {
             assert_eq!(Preset::from_id(preset.id()), Some(preset));
@@ -290,6 +331,20 @@ mod tests {
         assert_eq!(many.len(), MAX_PER_ACCOUNT);
         assert_eq!(many.first().map(|r| r.due_at), Some(1));
         assert_eq!(many.last().map(|r| r.due_at), Some(MAX_PER_ACCOUNT as i64));
+    }
+
+    #[test]
+    fn a_full_list_refuses_new_reminders_but_moves_existing_ones() {
+        let mut list: Vec<_> = (1..=MAX_PER_ACCOUNT as i64)
+            .map(|n| reminder("u1", &n.to_string(), n))
+            .collect();
+        assert!(!has_room(&list, "u1", "9999"));
+        assert!(!put(&mut list, reminder("u1", "9999", 5000)));
+        assert!(find(&list, "u1", "9999").is_none());
+        assert_eq!(list.len(), MAX_PER_ACCOUNT);
+        assert!(put(&mut list, reminder("u1", "1", 6000)));
+        assert_eq!(find(&list, "u1", "1").map(|r| r.due_at), Some(6000));
+        assert_eq!(list.len(), MAX_PER_ACCOUNT);
     }
 
     #[test]

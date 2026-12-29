@@ -249,10 +249,16 @@ impl AppConfig {
             ));
         }
         let previous = self.message_reminders.clone();
-        crate::message_reminders::put(
+        if !crate::message_reminders::put(
             self.message_reminders.entry(account.into()).or_default(),
             reminder,
-        );
+        ) {
+            self.message_reminders = previous;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the reminder list is full",
+            ));
+        }
         if let Err(error) = self.save_atomic(data_dir) {
             self.message_reminders = previous;
             return Err(error);
